@@ -28,7 +28,7 @@ from rcmg_mujoco.trajectory import generate_q_ref
 SEGMENTS = ["seg2", "seg3", "seg4", "seg5"]
 IMUS = ["imu2", "imu3", "imu4", "imu5"]
 DEFAULT_SAMPLING_RATES = [40, 60, 80, 100, 120, 140, 160, 180, 200]
-# Match ring's gravity convention (positive z = downward)
+# Ring's sensor output convention (positive z = downward); also used in dynamics
 GRAVITY = np.array([0.0, 0.0, 9.81])
 
 # Segment geometry (half-sizes for MuJoCo box geoms)
@@ -278,9 +278,30 @@ def _make_motion_presets():
 def _build_motion_dict(preset, model):
     """Build per-joint motion config dict from a preset and Model."""
     motion = {}
+    free_cfg = preset["free"]  # FreeMotion preset (used for ball + root slides)
     for name, typ in model.joint_type.items():
         if typ == "free":
-            motion[name] = preset["free"]
+            motion[name] = free_cfg
+        elif typ == "ball" and name == "root_ball":
+            motion[name] = rm.BallMotion(
+                ang_vel_range=free_cfg.ang_vel_range,
+                keyframe_interval=free_cfg.keyframe_interval,
+                delta_ang_min=free_cfg.delta_ang_min,
+                delta_ang_max=free_cfg.delta_ang_max,
+                randomized_interpolation=free_cfg.randomized_interpolation,
+                cdf_bins_min=free_cfg.cdf_bins_min,
+                cdf_bins_max=free_cfg.cdf_bins_max,
+            )
+        elif typ == "slide" and name.startswith("root_"):
+            motion[name] = rm.HingeMotion(
+                vel_range=free_cfg.lin_vel_range,
+                pos_range=free_cfg.pos_range,
+                keyframe_interval=free_cfg.keyframe_interval,
+                range_of_motion=False,
+                randomized_interpolation=free_cfg.randomized_interpolation,
+                cdf_bins_min=free_cfg.cdf_bins_min,
+                cdf_bins_max=free_cfg.cdf_bins_max,
+            )
         elif typ == "slide" and name.startswith("cor_"):
             motion[name] = preset["cor_slide"]
         elif typ == "hinge":
@@ -353,6 +374,7 @@ def _build_branch(seg_indices, body_positions, hinge_dampings, joint_axes, rever
     lines.append(
         f'{indent}    <geom type="box" size="{IMU_HALF_SIZE}" mass="{IMU_MASS}"/>'
     )
+    lines.append(f'{indent}    <site name="site_{imu}" pos="0 0 0"/>')
     lines.append(f"{indent}  </body>")
 
     # Nested children
@@ -405,16 +427,21 @@ def build_chain_xml(anchor_idx, dt, body_positions=None, hinge_dampings=None, jo
 
     lines = [
         "<mujoco>",
-        f'  <option timestep="{dt}" gravity="0 0 0" integrator="implicitfast">',
+        f'  <option timestep="{dt}" gravity="0 0 -9.81" integrator="implicitfast">',
         '    <flag contact="disable"/>',
         '  </option>',
         "  <worldbody>",
     ]
 
     if cor:
-        # Pivot body holds the free joint; anchor body gets 3 COR slide joints
+        # Pivot body holds root translation (3 slides) + rotation (ball);
+        # anchor body gets 3 COR slide joints for moving center of rotation.
         lines.append(f'    <body name="cor_pivot" pos="{_fmt(anchor_pos)}">')
-        lines.append('      <joint name="root" type="free"/>')
+        lines.append('      <joint name="root_x" type="slide" axis="1 0 0"/>')
+        lines.append('      <joint name="root_y" type="slide" axis="0 1 0"/>')
+        lines.append('      <joint name="root_z" type="slide" axis="0 0 1"/>')
+        lines.append('      <joint name="root_ball" type="ball" stiffness="100" damping="5"/>')
+        actuated_joints.extend([("root_x", "slide"), ("root_y", "slide"), ("root_z", "slide")])
         lines.append('      <inertial pos="0 0 0" mass="1.0" diaginertia="0.01 0.01 0.01"/>')
         lines.append(f'      <body name="{anchor_seg}" pos="0 0 0">')
         lines.append('        <joint name="cor_x" type="slide" axis="1 0 0" damping="5.0"/>')
@@ -430,12 +457,17 @@ def build_chain_xml(anchor_idx, dt, body_positions=None, hinge_dampings=None, jo
             rs, rd, ps, pd = imu_stiffness_damping[anchor_imu]
             lines.extend(_imu_joint_xml(anchor_imu, "          ", rs, rd, ps, pd))
         lines.append(f'          <geom type="box" size="{IMU_HALF_SIZE}" mass="{IMU_MASS}"/>')
+        lines.append(f'          <site name="site_{anchor_imu}" pos="0 0 0"/>')
         lines.append("        </body>")
 
         branch_indent = "        "
     else:
         lines.append(f'    <body name="{anchor_seg}" pos="{_fmt(anchor_pos)}">')
-        lines.append('      <joint name="root" type="free"/>')
+        lines.append('      <joint name="root_x" type="slide" axis="1 0 0"/>')
+        lines.append('      <joint name="root_y" type="slide" axis="0 1 0"/>')
+        lines.append('      <joint name="root_z" type="slide" axis="0 0 1"/>')
+        lines.append('      <joint name="root_ball" type="ball" stiffness="100" damping="5"/>')
+        actuated_joints.extend([("root_x", "slide"), ("root_y", "slide"), ("root_z", "slide")])
         lines.append(
             f'      <geom type="box" size="{SEG_HALF_SIZE}"'
             f' mass="{SEG_MASS}" pos="{SEG_GEOM_OFFSET} 0 0"/>'
@@ -445,6 +477,7 @@ def build_chain_xml(anchor_idx, dt, body_positions=None, hinge_dampings=None, jo
             rs, rd, ps, pd = imu_stiffness_damping[anchor_imu]
             lines.extend(_imu_joint_xml(anchor_imu, "        ", rs, rd, ps, pd))
         lines.append(f'        <geom type="box" size="{IMU_HALF_SIZE}" mass="{IMU_MASS}"/>')
+        lines.append(f'        <site name="site_{anchor_imu}" pos="0 0 0"/>')
         lines.append("      </body>")
 
         branch_indent = "      "
@@ -478,8 +511,18 @@ def build_chain_xml(anchor_idx, dt, body_positions=None, hinge_dampings=None, jo
     lines.append("  <actuator>")
     for jnt_name, jnt_type in actuated_joints:
         kp = _P_POS if jnt_type == "slide" else _P_ROT
-        lines.append(f'    <position joint="{jnt_name}" kp="{kp}"/>')
+        if jnt_name in ("root_x", "root_y", "root_z"):
+            lines.append(f'    <position joint="{jnt_name}" kp="{kp}" kv="25"/>')
+        else:
+            lines.append(f'    <position joint="{jnt_name}" kp="{kp}"/>')
     lines.append("  </actuator>")
+
+    # Add native accelerometer/gyro sensors for each IMU body
+    lines.append("  <sensor>")
+    for imu in IMUS:
+        lines.append(f'    <accelerometer name="acc_{imu}" site="site_{imu}"/>')
+        lines.append(f'    <gyro name="gyr_{imu}" site="site_{imu}"/>')
+    lines.append("  </sensor>")
 
     lines.append("</mujoco>")
 
@@ -559,7 +602,7 @@ def _generate_one(
     if imu_motion_artifacts:
         imu_sd = _sample_imu_stiffness_damping(rng, prob_rigid, all_rigid_or_flex)
 
-    # Build model at fine physics dt; zero gravity (added in sensor computation)
+    # Build model at fine physics dt with gravity (matches ring's dynamics)
     xml = build_chain_xml(anchor_idx, PHYSICS_DT, body_positions, hinge_dampings, joint_axes, imu_stiffness_damping=imu_sd)
     model = rm.Model(xml)
 
@@ -569,12 +612,11 @@ def _generate_one(
 
     # Generate reference trajectory at physics rate for PD stability
     sensors = rm.SensorConfig(imus=IMUS)
-    if imu_motion_artifacts:
-        # Dynamic simulation: position actuators handle hinge/slide PD;
-        # IMU joints have no actuators (driven purely by spring-damper).
-        control = rm.ControlConfig(kinematic=False)
-    else:
-        control = rm.ControlConfig(kinematic=True)
+    # Always use dynamic mode: PD tracking produces physically plausible
+    # accelerations and enables native MuJoCo sensors. Kinematic mode
+    # (exact q_ref tracking) produces 3-6x too large accelerations because
+    # it skips the physical filtering from PD dynamics.
+    control = rm.ControlConfig(kinematic=False)
     joint_info = _extract_joint_info(model.mj_model)
     duration_phys = n_timesteps * dt
     q_ref = generate_q_ref(motion, joint_info, duration_phys, PHYSICS_DT, rng)
@@ -596,33 +638,46 @@ def _generate_one(
     body_pos_rec = body_pos_rec[::step]
     body_quat_rec = body_quat_rec[::step]
 
-    # Convert MuJoCo xquat (body→world) to ring convention (world→body)
-    body_quat_w2b = body_quat_rec.copy()
-    body_quat_w2b[:, :, 1:] *= -1
-
-    # Compute IMU sensors at output rate with ring-compatible gravity
+    # IMU sensor data: use native MuJoCo sensors when available (dynamic mode),
+    # fall back to finite-difference computation (kinematic mode)
     mj_model = model.mj_model
-    imu_body_ids = []
-    imu_body_names = []
-    for bname in IMUS:
-        bid = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_BODY, bname)
-        if bid >= 0:
-            imu_body_ids.append(bid)
-            imu_body_names.append(bname)
-
-    sensor_data = compute_sensors(
-        body_pos_rec, body_quat_w2b, dt, imu_body_ids, gravity=GRAVITY
-    )
+    if traj.imu is not None:
+        # Native sensors recorded during simulation — just downsample
+        sensor_data = {}
+        for bname in IMUS:
+            if bname in traj.imu:
+                sensor_data[bname] = {
+                    "acc": traj.imu[bname]["acc"][::step],
+                    "gyr": traj.imu[bname]["gyr"][::step],
+                }
+    else:
+        # Finite-difference fallback (kinematic mode)
+        body_quat_w2b = body_quat_rec.copy()
+        body_quat_w2b[:, :, 1:] *= -1
+        imu_body_ids = []
+        imu_body_names = []
+        for bname in IMUS:
+            bid = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_BODY, bname)
+            if bid >= 0:
+                imu_body_ids.append(bid)
+                imu_body_names.append(bname)
+        fd = compute_sensors(
+            body_pos_rec, body_quat_w2b, dt, imu_body_ids, gravity=GRAVITY
+        )
+        sensor_data = {}
+        for bid, bname in zip(imu_body_ids, imu_body_names):
+            sensor_data[bname] = fd[bid]
 
     # ── Build X dict ──
     X = {"dt": np.float32(dt)}
 
     # IMU data per sensor body
-    for bid, bname in zip(imu_body_ids, imu_body_names):
-        X[bname] = {
-            "acc": sensor_data[bid]["acc"].astype(np.float32),
-            "gyr": sensor_data[bid]["gyr"].astype(np.float32),
-        }
+    for bname in IMUS:
+        if bname in sensor_data:
+            X[bname] = {
+                "acc": sensor_data[bname]["acc"].astype(np.float32),
+                "gyr": sensor_data[bname]["gyr"].astype(np.float32),
+            }
 
     # Segment metadata (exclude template root seg2, matching ring's finalize_fn)
     for i, seg in enumerate(SEGMENTS[1:], start=1):

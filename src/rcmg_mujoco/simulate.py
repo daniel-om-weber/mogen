@@ -13,9 +13,12 @@ if TYPE_CHECKING:
     from rcmg_mujoco.model import Model
 
 
-# Default PD gains for free joint (applied via qfrc_applied)
+# Default PD gains for free joint
 _P_ROT = 100.0
 _P_POS = 250.0
+# Free joint damping matching ring's link_damping (handled implicitly by MuJoCo)
+_D_ROT = 5.0
+_D_POS = 25.0
 
 
 def simulate(
@@ -60,13 +63,13 @@ def simulate(
         for i in range(mj_model.nu)
     ]) if mj_model.nu > 0 else np.array([], dtype=int)
 
-    # Find free joint and configure implicit spring tracking.
-    # Instead of computing explicit PD torques via qfrc_applied (which is
-    # unstable for coupled multi-body chains), we use MuJoCo's joint spring
-    # mechanism: set jnt_stiffness and update qpos_spring each timestep.
+    # Find free joint or ball joint and configure implicit spring tracking.
+    # Free joint: set jnt_stiffness and update qpos_spring each timestep.
+    # Ball joint: stiffness/damping set in MJCF; only qpos_spring needs updating.
     # MuJoCo handles spring forces implicitly in its solver.
     free_joint_qpos_adr = None
     free_joint_dof_adr = None
+    ball_joint_qpos_adr = None
     saved_stiffness = None
     saved_damping = None
     saved_qpos_spring = None
@@ -80,32 +83,33 @@ def simulate(
                 free_joint_dof_adr = mj_model.jnt_dofadr[i]
 
                 kp_rot = _P_ROT
-                kp_pos = _P_POS
                 if isinstance(control.kp, (int, float)):
                     kp_rot = float(control.kp)
-                    kp_pos = float(control.kp)
 
                 if motion is not None and jnt_name in motion:
                     cfg = motion[jnt_name]
                     if isinstance(cfg, FreeMotion) and cfg.translation == "physics":
                         physics_driven_translation = True
 
-                # Save and set stiffness/damping on free joint DOFs
                 saved_stiffness = mj_model.jnt_stiffness.copy()
                 saved_damping = mj_model.dof_damping.copy()
                 saved_qpos_spring = mj_model.qpos_spring.copy()
 
-                # Per-DOF stiffness via dof_stiffness doesn't exist in MuJoCo,
-                # but jnt_stiffness applies uniformly. We use dof_damping for
-                # implicit velocity feedback and apply P-gains through
-                # jnt_stiffness (uniform) + qpos_spring reference tracking.
                 mj_model.jnt_stiffness[i] = kp_rot
-                kv_rot = 2.0 * np.sqrt(kp_rot)
-                kv_pos = 2.0 * np.sqrt(kp_pos) if not physics_driven_translation else 0.0
+                kv_rot = _D_ROT
+                kv_pos = _D_POS if not physics_driven_translation else 0.0
                 mj_model.dof_damping[free_joint_dof_adr:free_joint_dof_adr + 3] += kv_rot
                 mj_model.dof_damping[free_joint_dof_adr + 3:free_joint_dof_adr + 6] += kv_pos
 
                 break
+
+        # Ball joint: stiffness/damping already in MJCF, just track qpos_spring
+        if free_joint_qpos_adr is None:
+            for i in range(mj_model.njnt):
+                if mj_model.jnt_type[i] == mujoco.mjtJoint.mjJNT_BALL:
+                    ball_joint_qpos_adr = mj_model.jnt_qposadr[i]
+                    saved_qpos_spring = mj_model.qpos_spring.copy()
+                    break
 
     # Preallocate recording arrays
     q_rec = np.zeros((T, nq))
@@ -123,6 +127,28 @@ def simulate(
     contact_rec = (
         np.zeros((T, nbody, 6)) if sensors.contact_forces else None
     )
+
+    # Detect native IMU sensors in the model (accelerometer/gyro)
+    imu_sensor_map = {}  # {imu_name: {"acc_adr": int, "gyr_adr": int}}
+    for imu_name in sensors.imus:
+        acc_name = f"acc_{imu_name}"
+        gyr_name = f"gyr_{imu_name}"
+        acc_id = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_SENSOR, acc_name)
+        gyr_id = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_SENSOR, gyr_name)
+        if acc_id >= 0 and gyr_id >= 0:
+            imu_sensor_map[imu_name] = {
+                "acc_adr": mj_model.sensor_adr[acc_id],
+                "gyr_adr": mj_model.sensor_adr[gyr_id],
+            }
+    has_native_sensors = len(imu_sensor_map) > 0 and not control.kinematic
+
+    imu_rec = {}
+    if has_native_sensors:
+        for imu_name in imu_sensor_map:
+            imu_rec[imu_name] = {
+                "acc": np.zeros((T, 3)),
+                "gyr": np.zeros((T, 3)),
+            }
 
     # Set initial state from q_ref
     mj_data.qpos[:] = q_ref[0]
@@ -151,6 +177,10 @@ def simulate(
             if free_joint_qpos_adr is not None:
                 adr = free_joint_qpos_adr
                 mj_model.qpos_spring[adr:adr + 7] = q_ref[t, adr:adr + 7]
+            # Ball joint: update spring reference quaternion
+            elif ball_joint_qpos_adr is not None:
+                adr = ball_joint_qpos_adr
+                mj_model.qpos_spring[adr:adr + 4] = q_ref[t, adr:adr + 4]
 
             for _ in range(control.substeps):
                 mujoco.mj_step(mj_model, mj_data)
@@ -165,6 +195,11 @@ def simulate(
                 body_quat_rec[t] = mj_data.xquat.copy()
             if contact_rec is not None:
                 contact_rec[t] = mj_data.cfrc_ext.copy()
+            if has_native_sensors:
+                sd = mj_data.sensordata
+                for imu_name, addrs in imu_sensor_map.items():
+                    imu_rec[imu_name]["acc"][t] = sd[addrs["acc_adr"]:addrs["acc_adr"] + 3]
+                    imu_rec[imu_name]["gyr"][t] = sd[addrs["gyr_adr"]:addrs["gyr_adr"] + 3]
 
     # Build body dicts
     body_pos_dict = None
@@ -196,7 +231,7 @@ def simulate(
         q=q_rec,
         qd=qd_rec,
         q_ref=q_ref,
-        imu=None,
+        imu=imu_rec if has_native_sensors else None,
         contact_forces=contact_rec,
         body_pos=body_pos_dict,
         body_quat=body_quat_dict,

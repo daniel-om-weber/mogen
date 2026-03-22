@@ -1,7 +1,7 @@
 import numpy as np
 
 import rcmg_mujoco as rm
-from tests.conftest import PENDULUM_XML, FREE_BODY_XML
+from tests.conftest import PENDULUM_XML, FREE_BODY_XML, BALL_SLIDES_XML
 
 
 def test_simulate_constant_reference():
@@ -40,6 +40,27 @@ def test_simulate_free_joint_gravity():
     initial_z = traj.q[0, 2]
     final_z = traj.q[-1, 2]
     assert final_z < initial_z
+
+
+def test_simulate_ball_slides():
+    """Ball + slides body should track reference position and orientation."""
+    model = rm.Model(BALL_SLIDES_XML)
+    T = 200
+    nq = model.nq  # 7: 3 slides + 4 ball quat
+
+    # Reference: slides at specific positions, ball at identity quaternion
+    q_ref = np.zeros((T, nq))
+    q_ref[:, 0] = 0.1   # x = 0.1
+    q_ref[:, 1] = 0.0   # y = 0
+    q_ref[:, 2] = 1.0   # z = 1
+    q_ref[:, 3] = 1.0   # quat w = 1 (identity)
+
+    traj, _, _ = rm.simulate(model, q_ref)
+
+    # Position should converge near reference
+    np.testing.assert_allclose(traj.q[-1, :3], q_ref[-1, :3], atol=0.2)
+    # Quaternion w should remain close to 1
+    assert traj.q[-1, 3] > 0.9
 
 
 def test_simulate_records_shapes():

@@ -17,7 +17,7 @@ from rcmg_mujoco.trajectory import generate_q_ref  # noqa: E402
 
 
 def test_cor_produces_10_qpos():
-    """COR=True gives 7 (free) + 3 (slide) = 10 root qpos."""
+    """COR=True gives 3 (root slides) + 4 (ball) + 3 (cor slides) = 10 root qpos."""
     xml_cor = build_chain_xml(anchor_idx=0, dt=0.01, cor=True)
     model_cor = rm.Model(xml_cor)
     joint_info_cor = _extract_joint_info(model_cor.mj_model)
@@ -39,7 +39,7 @@ def test_cor_produces_10_qpos():
 
 
 def test_cor_slide_names_and_types():
-    """Verify COR slide joint names and that the free joint is on cor_pivot."""
+    """Verify COR slide joint names and that root uses ball + slides on cor_pivot."""
     xml = build_chain_xml(anchor_idx=0, dt=0.01, cor=True)
     model = rm.Model(xml)
 
@@ -49,7 +49,10 @@ def test_cor_slide_names_and_types():
     assert model.joint_type["cor_x"] == "slide"
     assert model.joint_type["cor_y"] == "slide"
     assert model.joint_type["cor_z"] == "slide"
-    assert model.joint_type["root"] == "free"
+    assert model.joint_type["root_ball"] == "ball"
+    assert model.joint_type["root_x"] == "slide"
+    assert model.joint_type["root_y"] == "slide"
+    assert model.joint_type["root_z"] == "slide"
 
     # cor_pivot body exists
     assert "cor_pivot" in model.bodies
@@ -63,13 +66,17 @@ def test_cor_trajectory_starts_at_zero():
 
     motion = {}
     for name, typ in model.joint_type.items():
-        if typ == "free":
-            motion[name] = rm.FreeMotion(
+        if typ == "ball" and name == "root_ball":
+            motion[name] = rm.BallMotion(
                 ang_vel_range=(0.1, 1.0),
-                translation="track",
-                lin_vel_range=(0.01, 0.1),
+                keyframe_interval=(0.3, 1.0),
+            )
+        elif typ == "slide" and name.startswith("root_"):
+            motion[name] = rm.HingeMotion(
+                vel_range=(0.01, 0.1),
                 pos_range=(-0.5, 0.5),
                 keyframe_interval=(0.3, 1.0),
+                range_of_motion=False,
             )
         elif typ == "slide" and name.startswith("cor_"):
             motion[name] = rm.HingeMotion(
@@ -101,13 +108,17 @@ def test_cor_slide_values_within_bounds():
 
     motion = {}
     for name, typ in model.joint_type.items():
-        if typ == "free":
-            motion[name] = rm.FreeMotion(
+        if typ == "ball" and name == "root_ball":
+            motion[name] = rm.BallMotion(
                 ang_vel_range=(0.1, 1.0),
-                translation="track",
-                lin_vel_range=(0.01, 0.1),
+                keyframe_interval=(0.3, 1.0),
+            )
+        elif typ == "slide" and name.startswith("root_"):
+            motion[name] = rm.HingeMotion(
+                vel_range=(0.01, 0.1),
                 pos_range=(-0.5, 0.5),
                 keyframe_interval=(0.3, 1.0),
+                range_of_motion=False,
             )
         elif typ == "slide" and name.startswith("cor_"):
             motion[name] = rm.HingeMotion(
@@ -173,9 +184,12 @@ def test_cor_all_anchor_indices():
         model = rm.Model(xml)
         joint_info = _extract_joint_info(model.mj_model)
 
-        # Should always have root (free) + 3 cor slides
+        # Should always have root (ball + 3 slides) + 3 cor slides
         names = {j["name"] for j in joint_info}
-        assert "root" in names
+        assert "root_ball" in names
+        assert "root_x" in names
+        assert "root_y" in names
+        assert "root_z" in names
         assert "cor_x" in names
         assert "cor_y" in names
         assert "cor_z" in names

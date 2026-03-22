@@ -33,6 +33,26 @@ FREE_BODY_XML = """
 </mujoco>
 """
 
+BALL_SLIDES_XML = """
+<mujoco>
+  <option timestep="0.01" gravity="0 0 -9.81"/>
+  <worldbody>
+    <body name="box" pos="0 0 1">
+      <joint name="root_x" type="slide" axis="1 0 0"/>
+      <joint name="root_y" type="slide" axis="0 1 0"/>
+      <joint name="root_z" type="slide" axis="0 0 1"/>
+      <joint name="root_ball" type="ball" stiffness="100" damping="5"/>
+      <geom type="box" size="0.1 0.1 0.1" mass="1"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <position joint="root_x" kp="250" kv="25"/>
+    <position joint="root_y" kp="250" kv="25"/>
+    <position joint="root_z" kp="250" kv="25"/>
+  </actuator>
+</mujoco>
+"""
+
 BALL_JOINT_XML = """
 <mujoco>
   <option timestep="0.01"/>
@@ -54,6 +74,11 @@ def pendulum_xml():
 @pytest.fixture
 def free_body_xml():
     return FREE_BODY_XML
+
+
+@pytest.fixture
+def ball_slides_xml():
+    return BALL_SLIDES_XML
 
 
 @pytest.fixture
