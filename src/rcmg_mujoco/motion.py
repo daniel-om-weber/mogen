@@ -66,6 +66,9 @@ class FreeMotion:
             raise ValueError("lin_vel_range must be set when translation='track'")
 
 
+# Slide joints use the same scalar trajectory parameters as hinge joints
+SlideMotion = HingeMotion
+
 MotionConfig = HingeMotion | BallMotion | FreeMotion
 
 
@@ -80,7 +83,7 @@ def uniform_motion(
         if typ == "hinge":
             result[name] = HingeMotion(vel_range=vel_range, **kwargs)
         elif typ == "slide":
-            result[name] = HingeMotion(vel_range=vel_range, **kwargs)
+            result[name] = SlideMotion(vel_range=vel_range, **kwargs)
         elif typ == "ball":
             result[name] = BallMotion(ang_vel_range=vel_range, **kwargs)
         elif typ == "free":

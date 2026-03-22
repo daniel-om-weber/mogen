@@ -63,7 +63,8 @@ def _accelerometer(
     acc_mid = (pos[:-2 * n] + pos[2 * n:] - 2 * pos[n:-n]) / (n * dt) ** 2
     acc_mid = acc_mid + gravity
 
-    # Pad edges (match ring: prepend first n rows, append last n rows)
+    # Pad edges by repeating boundary values (finite-difference limitation;
+    # first/last n samples are approximate copies of the nearest valid sample)
     acc = np.vstack((acc_mid[:n], acc_mid, acc_mid[-n:]))
 
     # Rotate to local frame
@@ -85,7 +86,7 @@ def _gyroscope(
     # dq = q[i+1] * inv(q[i])
     dq = _quat_mul_batch(quat[1:], _quat_inv_batch(quat[:-1]))
 
-    # Append last element to keep shape
+    # Pad last element to keep shape (finite-difference boundary)
     dq = np.vstack([dq, dq[-1:]])
 
     # Extract axis-angle
@@ -133,7 +134,9 @@ def _quat_to_axis_angle_batch(q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     sin_half = np.linalg.norm(vec, axis=-1)
     angle = 2.0 * np.arctan2(sin_half, q[:, 0])
     angle = _wrap_to_pi(angle)
-    angle = -angle  # Convention match
+    # Negate to convert from world→body rotation to body-frame angular velocity
+    # (matches ring's convention where gyroscope reports body-local rates)
+    angle = -angle
 
     # Axis: normalize the vector part
     safe_sin = np.where(sin_half > 1e-10, sin_half, 1.0)

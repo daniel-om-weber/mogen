@@ -4,6 +4,7 @@ from rcmg_mujoco.motion import (
     BallMotion,
     FreeMotion,
     HingeMotion,
+    SlideMotion,
     group_motion,
     uniform_motion,
 )
@@ -15,6 +16,7 @@ from rcmg_mujoco.visualize import playback
 __all__ = [
     "Model",
     "HingeMotion",
+    "SlideMotion",
     "BallMotion",
     "FreeMotion",
     "uniform_motion",
