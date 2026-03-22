@@ -1,6 +1,6 @@
 [build-system]
-requires = ["setuptools>=68.0", "setuptools-scm"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
 [project]
 name = "rcmg_mujoco"
@@ -19,8 +19,7 @@ dependencies = [
 test = ["pytest"]
 plot = ["matplotlib"]
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.hatch.build.targets.wheel]
+packages = ["src/rcmg_mujoco"]
 
 [tool.pytest.ini_options]
-pythonpath = ["."]

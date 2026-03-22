@@ -1,7 +1,7 @@
 import numpy as np
 
 import rcmg_mujoco as rm
-from tests.conftest import PENDULUM_XML
+from conftest import PENDULUM_XML
 
 
 def test_save_load_roundtrip(tmp_path):

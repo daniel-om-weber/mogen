@@ -1,7 +1,7 @@
 import numpy as np
 
 import rcmg_mujoco as rm
-from tests.conftest import PENDULUM_XML, FREE_BODY_XML, BALL_SLIDES_XML
+from conftest import PENDULUM_XML, FREE_BODY_XML, BALL_SLIDES_XML
 
 
 def test_simulate_constant_reference():

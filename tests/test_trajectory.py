@@ -12,7 +12,7 @@ from rcmg_mujoco.trajectory import (
 )
 from rcmg_mujoco.motion import HingeMotion, BallMotion, FreeMotion
 from rcmg_mujoco.model import Model
-from tests.conftest import PENDULUM_XML, FREE_BODY_XML, BALL_JOINT_XML
+from conftest import PENDULUM_XML, FREE_BODY_XML, BALL_JOINT_XML
 
 
 def test_cos_interpolate():
