@@ -15,9 +15,9 @@ if TYPE_CHECKING:
     from rcmg_mujoco.model import Model
 
 
-# Default PD gains for free joint
+# Default PD gains for free joints (used when ControlConfig values are default)
 _P_ROT = 100.0
-# Default damping for free joint (used when ControlConfig.kv is 0)
+_P_POS = 250.0
 _D_ROT = 5.0
 _D_POS = 25.0
 
@@ -32,8 +32,10 @@ def simulate(
     """Run forward dynamics through MuJoCo.
 
     For hinge/slide joints: uses MuJoCo position actuators (defined in MJCF).
-    For free/ball joints: uses implicit spring/damper tracking via jnt_stiffness,
-        dof_damping, and qpos_spring (updated each timestep to follow q_ref).
+    For free joints: explicit PD control via qfrc_applied with separate
+        translation and rotation gains.
+    For ball joints: implicit spring/damper tracking via jnt_stiffness,
+        dof_damping, and qpos_spring (updated each timestep).
     For spring-damper joints (no actuator): driven by MJCF stiffness/damping.
 
     Args:
@@ -64,12 +66,11 @@ def simulate(
         for i in range(mj_model.nu)
     ]) if mj_model.nu > 0 else np.array([], dtype=int)
 
-    # Collect all free joints and ball joints for implicit spring tracking.
-    # Free joint: set jnt_stiffness and update qpos_spring each timestep.
-    # Ball joint: stiffness/damping set in MJCF; only qpos_spring needs updating.
-    # MuJoCo handles spring forces implicitly in its solver.
-    free_joints = []   # list of {"jnt_idx", "qpos_adr", "dof_adr", "physics_translation"}
-    ball_joints = []   # list of {"jnt_idx", "qpos_adr"}
+    # Collect all free joints and ball joints.
+    # Free joints: explicit PD via qfrc_applied (separate rotation/translation gains).
+    # Ball joints: implicit spring/damper via qpos_spring (requires model copy).
+    free_joints = []   # list of {"qpos_adr", "dof_adr", "kp_rot", "kp_pos", "kv_rot", "kv_pos"}
+    ball_joints = []   # list of {"qpos_adr"}
 
     if not control.kinematic:
         for i in range(mj_model.njnt):
@@ -80,41 +81,41 @@ def simulate(
                     cfg = motion[jnt_name]
                     if isinstance(cfg, FreeMotion) and cfg.translation == "physics":
                         phys_trans = True
+
+                kp_rot = _P_ROT
+                kp_pos = _P_POS
+                if isinstance(control.kp, (int, float)):
+                    kp_rot = float(control.kp)
+                    kp_pos = float(control.kp)
+
+                if isinstance(control.kv, (int, float)) and control.kv > 0:
+                    kv_rot = float(control.kv)
+                    kv_pos = float(control.kv)
+                else:
+                    kv_rot = _D_ROT
+                    kv_pos = _D_POS
+
+                if phys_trans:
+                    kp_pos = 0.0
+                    kv_pos = 0.0
+
                 free_joints.append({
-                    "jnt_idx": i,
                     "qpos_adr": mj_model.jnt_qposadr[i],
                     "dof_adr": mj_model.jnt_dofadr[i],
-                    "physics_translation": phys_trans,
+                    "kp_rot": kp_rot,
+                    "kp_pos": kp_pos,
+                    "kv_rot": kv_rot,
+                    "kv_pos": kv_pos,
                 })
             elif mj_model.jnt_type[i] == mujoco.mjtJoint.mjJNT_BALL:
                 ball_joints.append({
-                    "jnt_idx": i,
                     "qpos_adr": mj_model.jnt_qposadr[i],
                 })
 
-    # Deep copy the model if we need to mutate stiffness/damping/qpos_spring,
-    # so the original model is never modified (thread-safe for simulate_batch).
-    if free_joints or ball_joints:
+    # Deep copy the model only if ball joints need qpos_spring mutation.
+    # Free joints no longer require model mutation (PD via qfrc_applied).
+    if ball_joints:
         mj_model = copy.deepcopy(mj_model)
-
-    # Configure stiffness and damping for each free joint
-    for fj in free_joints:
-        idx = fj["jnt_idx"]
-        dof_adr = fj["dof_adr"]
-
-        kp_rot = _P_ROT
-        if isinstance(control.kp, (int, float)):
-            kp_rot = float(control.kp)
-
-        mj_model.jnt_stiffness[idx] = kp_rot
-        if isinstance(control.kv, (int, float)) and control.kv > 0:
-            kv_rot = float(control.kv)
-            kv_pos = float(control.kv) if not fj["physics_translation"] else 0.0
-        else:
-            kv_rot = _D_ROT
-            kv_pos = _D_POS if not fj["physics_translation"] else 0.0
-        mj_model.dof_damping[dof_adr:dof_adr + 3] += kv_rot
-        mj_model.dof_damping[dof_adr + 3:dof_adr + 6] += kv_pos
 
     mj_data = mujoco.MjData(mj_model)
 
@@ -180,10 +181,28 @@ def simulate(
             if len(ctrl_qpos_map) > 0:
                 mj_data.ctrl[:] = q_ref[t, ctrl_qpos_map]
 
-            # Update spring reference for all free/ball joints (implicit PD)
+            # Free joints: explicit PD via qfrc_applied
             for fj in free_joints:
-                adr = fj["qpos_adr"]
-                mj_model.qpos_spring[adr:adr + 7] = q_ref[t, adr:adr + 7]
+                qadr = fj["qpos_adr"]
+                dadr = fj["dof_adr"]
+
+                # Rotation PD (DOFs 0-2: angular velocity)
+                quat_err = np.zeros(3)
+                mujoco.mju_subQuat(quat_err, q_ref[t, qadr + 3:qadr + 7],
+                                   mj_data.qpos[qadr + 3:qadr + 7])
+                ang_vel = mj_data.qvel[dadr:dadr + 3]
+                mj_data.qfrc_applied[dadr:dadr + 3] = (
+                    fj["kp_rot"] * quat_err - fj["kv_rot"] * ang_vel
+                )
+
+                # Translation PD (DOFs 3-5: linear velocity)
+                pos_err = q_ref[t, qadr:qadr + 3] - mj_data.qpos[qadr:qadr + 3]
+                lin_vel = mj_data.qvel[dadr + 3:dadr + 6]
+                mj_data.qfrc_applied[dadr + 3:dadr + 6] = (
+                    fj["kp_pos"] * pos_err - fj["kv_pos"] * lin_vel
+                )
+
+            # Ball joints: implicit spring/damper via qpos_spring
             for bj in ball_joints:
                 adr = bj["qpos_adr"]
                 mj_model.qpos_spring[adr:adr + 4] = q_ref[t, adr:adr + 4]
