@@ -31,7 +31,8 @@ def simulate(
     """Run forward dynamics through MuJoCo.
 
     For hinge/slide joints: uses MuJoCo position actuators (defined in MJCF).
-    For free joints: applies PD torques via qfrc_applied.
+    For free/ball joints: uses implicit spring/damper tracking via jnt_stiffness,
+        dof_damping, and qpos_spring (updated each timestep to follow q_ref).
     For spring-damper joints (no actuator): driven by MJCF stiffness/damping.
 
     Args:
