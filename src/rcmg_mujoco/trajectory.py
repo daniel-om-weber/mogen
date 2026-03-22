@@ -24,7 +24,7 @@ def generate_q_ref(
     Returns:
         Array of shape (T, nq).
     """
-    T = int(duration / dt)
+    T = round(duration / dt)
     nq = sum(j["qpos_width"] for j in joint_info)
     q_ref = np.zeros((T, nq))
 
@@ -252,7 +252,7 @@ def _generate_angle_trajectory(
     if not range_of_motion:
         range_of_motion_method = "coinflip"
 
-    max_kf = int(duration / t_min) + 2
+    max_kf = round(duration / t_min) + 2
     kf_times = np.zeros(max_kf)
     kf_values = np.zeros(max_kf)
     kf_values[0] = ang_0
@@ -320,7 +320,7 @@ def _generate_angle_trajectory(
     kf_times = kf_times[:n_kf]
     kf_values = kf_values[:n_kf]
 
-    N = int(duration / dt)
+    N = round(duration / dt)
     t_grid = np.arange(N) * dt
 
     if randomized_interpolation:
@@ -362,7 +362,7 @@ def _generate_position_trajectory(
     """
     pos_0 = initial_pos if initial_pos is not None else rng.uniform(pos_min, pos_max)
 
-    max_kf = int(duration / t_min) + 2
+    max_kf = round(duration / t_min) + 2
     kf_times = np.zeros(max_kf)
     kf_values = np.zeros(max_kf)
     kf_values[0] = pos_0
@@ -405,7 +405,7 @@ def _generate_position_trajectory(
     kf_times = kf_times[:n_kf]
     kf_values = kf_values[:n_kf]
 
-    N = int(duration / dt)
+    N = round(duration / dt)
     t_grid = np.arange(N) * dt
 
     if randomized_interpolation:
