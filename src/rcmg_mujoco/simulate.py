@@ -159,7 +159,7 @@ def simulate(
         dt = mj_model.opt.timestep * max(control.substeps, 1)
         for t in range(T):
             mj_data.qpos[:] = q_ref[t]
-            mujoco.mj_forward(mj_model, mj_data)
+            mujoco.mj_kinematics(mj_model, mj_data)
 
             time_rec[t] = t * dt
             q_rec[t] = q_ref[t].copy()
