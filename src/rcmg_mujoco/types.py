@@ -21,6 +21,7 @@ class SensorConfig:
 @dataclass
 class ControlConfig:
     kp: float | dict[str, float] = 100.0
+    # Velocity damping gain for free joints. 0 means use library defaults.
     kv: float | dict[str, float] = 0.0
     substeps: int = 1
     kinematic: bool = False

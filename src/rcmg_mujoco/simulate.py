@@ -15,8 +15,7 @@ if TYPE_CHECKING:
 
 # Default PD gains for free joint
 _P_ROT = 100.0
-_P_POS = 250.0
-# Free joint damping matching ring's link_damping (handled implicitly by MuJoCo)
+# Default damping for free joint (used when ControlConfig.kv is 0)
 _D_ROT = 5.0
 _D_POS = 25.0
 
@@ -97,8 +96,12 @@ def simulate(
                 saved_qpos_spring = mj_model.qpos_spring.copy()
 
                 mj_model.jnt_stiffness[i] = kp_rot
-                kv_rot = _D_ROT
-                kv_pos = _D_POS if not physics_driven_translation else 0.0
+                if isinstance(control.kv, (int, float)) and control.kv > 0:
+                    kv_rot = float(control.kv)
+                    kv_pos = float(control.kv) if not physics_driven_translation else 0.0
+                else:
+                    kv_rot = _D_ROT
+                    kv_pos = _D_POS if not physics_driven_translation else 0.0
                 mj_model.dof_damping[free_joint_dof_adr:free_joint_dof_adr + 3] += kv_rot
                 mj_model.dof_damping[free_joint_dof_adr + 3:free_joint_dof_adr + 6] += kv_pos
 
