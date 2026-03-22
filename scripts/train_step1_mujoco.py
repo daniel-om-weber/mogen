@@ -53,6 +53,10 @@ POS_BOUNDS = {
 DEFAULT_HINGE_DAMPING = 3.0
 PHYSICS_DT = 0.001  # 1kHz internal physics for stability
 
+# PD gains for position actuators (from ring's finalize_fns.py)
+_P_ROT = 100.0   # rotational joints (hinge)
+_P_POS = 250.0   # translational joints (slide, free joint position)
+
 # IMU motion artifact stiffness/damping (from ring's motion_artifacts.py)
 IMU_RIGID_ROT_STIFFNESS = 200.0
 IMU_RIGID_POS_STIFFNESS = 20000.0
@@ -396,6 +400,9 @@ def build_chain_xml(anchor_idx, dt, body_positions=None, hinge_dampings=None, jo
     anchor_imu = IMUS[anchor_idx]
     anchor_pos = body_positions[anchor_seg]
 
+    # Track joints for actuator generation
+    actuated_joints = []  # (name, type) for hinge/slide joints needing actuators
+
     lines = [
         "<mujoco>",
         f'  <option timestep="{dt}" gravity="0 0 0" integrator="implicitfast">',
@@ -408,11 +415,12 @@ def build_chain_xml(anchor_idx, dt, body_positions=None, hinge_dampings=None, jo
         # Pivot body holds the free joint; anchor body gets 3 COR slide joints
         lines.append(f'    <body name="cor_pivot" pos="{_fmt(anchor_pos)}">')
         lines.append('      <joint name="root" type="free"/>')
-        lines.append('      <inertial pos="0 0 0" mass="0.001" diaginertia="1e-6 1e-6 1e-6"/>')
+        lines.append('      <inertial pos="0 0 0" mass="1.0" diaginertia="0.01 0.01 0.01"/>')
         lines.append(f'      <body name="{anchor_seg}" pos="0 0 0">')
-        lines.append('        <joint name="cor_x" type="slide" axis="1 0 0"/>')
-        lines.append('        <joint name="cor_y" type="slide" axis="0 1 0"/>')
-        lines.append('        <joint name="cor_z" type="slide" axis="0 0 1"/>')
+        lines.append('        <joint name="cor_x" type="slide" axis="1 0 0" damping="5.0"/>')
+        lines.append('        <joint name="cor_y" type="slide" axis="0 1 0" damping="5.0"/>')
+        lines.append('        <joint name="cor_z" type="slide" axis="0 0 1" damping="5.0"/>')
+        actuated_joints.extend([("cor_x", "slide"), ("cor_y", "slide"), ("cor_z", "slide")])
         lines.append(
             f'        <geom type="box" size="{SEG_HALF_SIZE}"'
             f' mass="{SEG_MASS}" pos="{SEG_GEOM_OFFSET} 0 0"/>'
@@ -441,6 +449,12 @@ def build_chain_xml(anchor_idx, dt, body_positions=None, hinge_dampings=None, jo
 
         branch_indent = "      "
 
+    # Collect hinge joints from branch segments
+    for idx in left + right:
+        seg = SEGMENTS[idx]
+        actuated_joints.append((f"j_{seg}_pri", "hinge"))
+        actuated_joints.append((f"j_{seg}_res", "hinge"))
+
     # Left branch (reversed)
     lines.extend(
         _build_branch(left, body_positions, hinge_dampings, joint_axes, True, branch_indent, imu_stiffness_damping)
@@ -458,10 +472,16 @@ def build_chain_xml(anchor_idx, dt, body_positions=None, hinge_dampings=None, jo
     else:
         lines.append("    </body>")
 
-    lines.extend([
-        "  </worldbody>",
-        "</mujoco>",
-    ])
+    lines.append("  </worldbody>")
+
+    # Add position actuators for all PD-controlled joints
+    lines.append("  <actuator>")
+    for jnt_name, jnt_type in actuated_joints:
+        kp = _P_POS if jnt_type == "slide" else _P_ROT
+        lines.append(f'    <position joint="{jnt_name}" kp="{kp}"/>')
+    lines.append("  </actuator>")
+
+    lines.append("</mujoco>")
 
     return "\n".join(lines)
 
@@ -550,14 +570,9 @@ def _generate_one(
     # Generate reference trajectory at physics rate for PD stability
     sensors = rm.SensorConfig(imus=IMUS)
     if imu_motion_artifacts:
-        # Dynamic simulation: PD tracks segment joints; IMU joints have zero
-        # PD gains (driven purely by spring-damper + inertia).
-        imu_kp_zero = {}
-        for imu in IMUS:
-            imu_kp_zero[f"{imu}_ball"] = 0.0
-            for ax in ("sx", "sy", "sz"):
-                imu_kp_zero[f"{imu}_{ax}"] = 0.0
-        control = rm.ControlConfig(kinematic=False, kp=imu_kp_zero)
+        # Dynamic simulation: position actuators handle hinge/slide PD;
+        # IMU joints have no actuators (driven purely by spring-damper).
+        control = rm.ControlConfig(kinematic=False)
     else:
         control = rm.ControlConfig(kinematic=True)
     joint_info = _extract_joint_info(model.mj_model)

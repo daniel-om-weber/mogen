@@ -14,6 +14,10 @@ PENDULUM_XML = """
       </body>
     </body>
   </worldbody>
+  <actuator>
+    <position joint="j1" kp="100"/>
+    <position joint="j2" kp="100"/>
+  </actuator>
 </mujoco>
 """
 
