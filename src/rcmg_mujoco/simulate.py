@@ -8,6 +8,7 @@ import mujoco
 import numpy as np
 
 from rcmg_mujoco.motion import FreeMotion, MotionConfig
+from rcmg_mujoco.sensors import compute_sensors
 from rcmg_mujoco.types import ControlConfig, SensorConfig, Trajectory
 
 if TYPE_CHECKING:
@@ -43,7 +44,7 @@ def simulate(
         control: PD controller config.
 
     Returns:
-        Trajectory with recorded data, plus body_pos_rec and body_quat_rec arrays.
+        Trajectory with recorded data.
     """
     if control is None:
         control = ControlConfig()
@@ -223,16 +224,43 @@ def simulate(
             if bname is not None:
                 body_quat_dict[bname] = body_quat_rec[:, bi]
 
+    # Compute IMU via finite-difference fallback if native sensors unavailable
+    if (
+        sensors.imus
+        and not has_native_sensors
+        and body_pos_rec is not None
+        and body_quat_rec is not None
+    ):
+        body_quat_w2b = body_quat_rec.copy()
+        body_quat_w2b[:, :, 1:] *= -1  # MuJoCo xquat (body→world) to world→body
+
+        imu_body_ids = []
+        imu_body_names = []
+        for bname in sensors.imus:
+            bid = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_BODY, bname)
+            if bid >= 0:
+                imu_body_ids.append(bid)
+                imu_body_names.append(bname)
+
+        sensor_data = compute_sensors(
+            body_pos_rec, body_quat_w2b, mj_model.opt.timestep, imu_body_ids
+        )
+
+        for bid, bname in zip(imu_body_ids, imu_body_names):
+            imu_rec[bname] = sensor_data[bid]
+
     return Trajectory(
         time=time_rec,
         q=q_rec,
         qd=qd_rec,
         q_ref=q_ref,
-        imu=imu_rec if has_native_sensors else None,
+        imu=imu_rec if imu_rec else None,
         contact_forces=contact_rec,
         body_pos=body_pos_dict,
         body_quat=body_quat_dict,
-    ), body_pos_rec, body_quat_rec
+        body_pos_array=body_pos_rec,
+        body_quat_array=body_quat_rec,
+    )
 
 
 def simulate_batch(
@@ -242,7 +270,7 @@ def simulate_batch(
     sensors: SensorConfig | None = None,
     control: ControlConfig | None = None,
     n_workers: int | None = None,
-) -> list[tuple]:
+) -> list[Trajectory]:
     if n_workers is None or n_workers <= 1:
         return [simulate(model, qr, motion, sensors, control) for qr in q_refs]
 

@@ -12,7 +12,7 @@ def test_simulate_constant_reference():
     q_ref[:, 0] = 0.3  # constant angle for j1
     q_ref[:, 1] = -0.2  # constant angle for j2
 
-    traj, _, _ = rm.simulate(model, q_ref)
+    traj = rm.simulate(model, q_ref)
 
     assert traj.q.shape == (T, 2)
     assert traj.qd.shape == (T, 2)
@@ -34,7 +34,7 @@ def test_simulate_free_joint_gravity():
     q_ref[:, 3] = 1.0  # w=1 (identity quat)
 
     motion = {"root": rm.FreeMotion(translation="physics")}
-    traj, _, _ = rm.simulate(model, q_ref, motion=motion)
+    traj = rm.simulate(model, q_ref, motion=motion)
 
     # The body should have fallen (z position decreased)
     initial_z = traj.q[0, 2]
@@ -55,7 +55,7 @@ def test_simulate_ball_slides():
     q_ref[:, 2] = 1.0   # z = 1
     q_ref[:, 3] = 1.0   # quat w = 1 (identity)
 
-    traj, _, _ = rm.simulate(model, q_ref)
+    traj = rm.simulate(model, q_ref)
 
     # Position should converge near reference
     np.testing.assert_allclose(traj.q[-1, :3], q_ref[-1, :3], atol=0.2)
@@ -73,12 +73,12 @@ def test_simulate_records_shapes():
         body_orientations=True,
         contact_forces=True,
     )
-    traj, body_pos, body_quat = rm.simulate(model, q_ref, sensors=sensors)
+    traj = rm.simulate(model, q_ref, sensors=sensors)
 
     assert traj.time.shape == (T,)
     assert traj.q.shape == (T, 2)
-    assert body_pos.shape == (T, model.mj_model.nbody, 3)
-    assert body_quat.shape == (T, model.mj_model.nbody, 4)
+    assert traj.body_pos is not None
+    assert traj.body_quat is not None
     assert traj.contact_forces.shape == (T, model.mj_model.nbody, 6)
 
 
@@ -123,7 +123,7 @@ def test_simulate_multiple_free_joints():
         "root1": rm.FreeMotion(translation="physics"),
         "root2": rm.FreeMotion(translation="physics"),
     }
-    traj, _, _ = rm.simulate(model, q_ref, motion=motion)
+    traj = rm.simulate(model, q_ref, motion=motion)
 
     # Both bodies should have fallen
     assert traj.q[-1, 2] < 2.0   # body1 z

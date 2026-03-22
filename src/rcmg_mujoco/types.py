@@ -37,6 +37,10 @@ class Trajectory:
     contact_forces: np.ndarray | None = None
     body_pos: dict[str, np.ndarray] | None = None
     body_quat: dict[str, np.ndarray] | None = None
+    # Raw body transform arrays, shape (T, nbody, 3) and (T, nbody, 4).
+    # Populated when body transforms are recorded (not serialized to HDF5).
+    body_pos_array: np.ndarray | None = None
+    body_quat_array: np.ndarray | None = None
 
 
 class Dataset:

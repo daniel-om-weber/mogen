@@ -8,7 +8,6 @@ import numpy as np
 
 from rcmg_mujoco.model import Model
 from rcmg_mujoco.motion import MotionConfig
-from rcmg_mujoco.sensors import compute_sensors
 from rcmg_mujoco.simulate import simulate
 from rcmg_mujoco.trajectory import generate_q_ref
 from rcmg_mujoco.types import ControlConfig, Dataset, SensorConfig, Trajectory
@@ -80,53 +79,12 @@ class Generator:
             batch.save(path / f"batch_{i:04d}.h5")
 
     def _generate_one(self, rng: np.random.Generator, duration: float) -> Trajectory:
-        dt = self.model.dt
-
-        # Generate reference trajectory
         q_ref = generate_q_ref(
-            self.motion, self._joint_info, duration, dt, rng
+            self.motion, self._joint_info, duration, self.model.dt, rng
         )
-
-        # Simulate
-        traj, body_pos_rec, body_quat_rec = simulate(
+        return simulate(
             self.model, q_ref, self.motion, self.sensors, self.control
         )
-
-        # Compute IMU sensors
-        if self.sensors.imus and body_pos_rec is not None and body_quat_rec is not None:
-            # Convert MuJoCo xquat (body→world) to ring convention (world→body)
-            body_quat_w2b = body_quat_rec.copy()
-            body_quat_w2b[:, :, 1:] *= -1
-
-            mj_model = self.model.mj_model
-            imu_body_ids = []
-            imu_body_names = []
-            for bname in self.sensors.imus:
-                bid = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_BODY, bname)
-                if bid >= 0:
-                    imu_body_ids.append(bid)
-                    imu_body_names.append(bname)
-
-            sensor_data = compute_sensors(
-                body_pos_rec, body_quat_w2b, dt, imu_body_ids
-            )
-
-            imu_dict: dict[str, dict[str, np.ndarray]] = {}
-            for bid, bname in zip(imu_body_ids, imu_body_names):
-                imu_dict[bname] = sensor_data[bid]
-
-            traj = Trajectory(
-                time=traj.time,
-                q=traj.q,
-                qd=traj.qd,
-                q_ref=traj.q_ref,
-                imu=imu_dict,
-                contact_forces=traj.contact_forces,
-                body_pos=traj.body_pos,
-                body_quat=traj.body_quat,
-            )
-
-        return traj
 
 
 def _extract_joint_info(mj_model: mujoco.MjModel) -> list[dict]:

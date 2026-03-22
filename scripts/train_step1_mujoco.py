@@ -629,14 +629,12 @@ def _generate_one(
             q_ref[:, adr] -= np.mean(q_ref[:, adr])
 
     # Forward simulation at physics rate
-    traj, body_pos_rec, body_quat_rec = simulate(
-        model, q_ref, motion, sensors, control
-    )
+    traj = simulate(model, q_ref, motion, sensors, control)
 
     # Downsample to output rate
     step = max(1, round(dt / PHYSICS_DT))
-    body_pos_rec = body_pos_rec[::step]
-    body_quat_rec = body_quat_rec[::step]
+    body_pos_rec = traj.body_pos_array[::step]
+    body_quat_rec = traj.body_quat_array[::step]
 
     # IMU sensor data: use native MuJoCo sensors when available (dynamic mode),
     # fall back to finite-difference computation (kinematic mode)

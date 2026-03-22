@@ -55,14 +55,12 @@ def _run_mujoco(model, q_ref, output_hz):
         elif typ == "hinge":
             motion[name] = rm.HingeMotion(vel_range=(0.1, 3.0))
 
-    traj, body_pos_rec, body_quat_rec = simulate(
-        model, q_ref, motion, sensors, control
-    )
+    traj = simulate(model, q_ref, motion, sensors, control)
 
     # Downsample to output rate
     step = max(1, round(1.0 / (output_hz * PHYSICS_DT)))
-    body_pos = body_pos_rec[::step]
-    body_quat = body_quat_rec[::step]
+    body_pos = traj.body_pos_array[::step]
+    body_quat = traj.body_quat_array[::step]
 
     return body_pos, body_quat
 
