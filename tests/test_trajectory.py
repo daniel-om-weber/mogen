@@ -8,6 +8,9 @@ from rcmg_mujoco.trajectory import (
     _generate_angle_trajectory,
     _generate_cdf,
     _generate_position_trajectory,
+    _generate_quaternion_trajectory,
+    _random_unit_quaternion,
+    _slerp,
     generate_q_ref,
 )
 from rcmg_mujoco.motion import HingeMotion, BallMotion, FreeMotion
@@ -228,3 +231,60 @@ def test_angle_trajectory_with_cdf():
     assert traj.shape == (500,)
     assert np.all(traj >= -np.pi - 1e-6)
     assert np.all(traj <= np.pi + 1e-6)
+
+
+# ── SLERP and quaternion trajectory tests ─────────────────────────────────
+
+
+def test_slerp_endpoints():
+    q0 = np.array([1.0, 0.0, 0.0, 0.0])
+    q1 = np.array([0.707107, 0.707107, 0.0, 0.0])  # 90 deg around x
+    t = np.array([0.0, 1.0])
+    result = _slerp(q0, q1, t)
+    np.testing.assert_allclose(result[0], q0, atol=1e-6)
+    np.testing.assert_allclose(result[1], q1, atol=1e-6)
+
+
+def test_slerp_unit_norm():
+    q0 = np.array([1.0, 0.0, 0.0, 0.0])
+    q1 = np.array([0.0, 0.0, 1.0, 0.0])  # 180 deg around y
+    t = np.linspace(0, 1, 50)
+    result = _slerp(q0, q1, t)
+    norms = np.linalg.norm(result, axis=-1)
+    np.testing.assert_allclose(norms, 1.0, atol=1e-10)
+
+
+def test_slerp_midpoint():
+    q0 = np.array([1.0, 0.0, 0.0, 0.0])
+    q1 = np.array([0.707107, 0.707107, 0.0, 0.0])  # 90 deg around x
+    t = np.array([0.5])
+    result = _slerp(q0, q1, t)
+    # Midpoint should be 45 deg around x
+    expected = np.array([np.cos(np.pi / 8), np.sin(np.pi / 8), 0, 0])
+    np.testing.assert_allclose(result[0], expected, atol=1e-5)
+
+
+def test_random_unit_quaternion_norm():
+    rng = np.random.default_rng(42)
+    for _ in range(100):
+        q = _random_unit_quaternion(rng)
+        np.testing.assert_allclose(np.linalg.norm(q), 1.0, atol=1e-10)
+
+
+def test_quaternion_trajectory_unit_norm():
+    rng = np.random.default_rng(42)
+    traj = _generate_quaternion_trajectory(rng, duration=5.0, dt=0.01)
+    assert traj.shape == (500, 4)
+    norms = np.linalg.norm(traj, axis=-1)
+    np.testing.assert_allclose(norms, 1.0, atol=1e-6)
+
+
+def test_quaternion_trajectory_with_cdf():
+    rng = np.random.default_rng(42)
+    traj = _generate_quaternion_trajectory(
+        rng, duration=5.0, dt=0.01,
+        randomized_interpolation=True, cdf_bins_min=3, cdf_bins_max=5,
+    )
+    assert traj.shape == (500, 4)
+    norms = np.linalg.norm(traj, axis=-1)
+    np.testing.assert_allclose(norms, 1.0, atol=1e-6)

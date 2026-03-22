@@ -49,62 +49,39 @@ def generate_q_ref(
 
         elif typ == "ball":
             assert isinstance(cfg, BallMotion)
-            euler = np.stack(
-                [
-                    _generate_angle_trajectory(
-                        rng,
-                        duration,
-                        dt,
-                        dang_min=cfg.ang_vel_range[0],
-                        dang_max=cfg.ang_vel_range[1],
-                        t_min=cfg.keyframe_interval[0],
-                        t_max=cfg.keyframe_interval[1],
-                        standstill_prob=cfg.standstill_prob,
-                        standstill_t_min=cfg.standstill_duration[0],
-                        standstill_t_max=cfg.standstill_duration[1],
-                        delta_ang_min=cfg.delta_ang_min,
-                        delta_ang_max=cfg.delta_ang_max,
-                        range_of_motion=False,
-                        range_of_motion_method="coinflip",
-                        randomized_interpolation=cfg.randomized_interpolation,
-                        cdf_bins_min=cfg.cdf_bins_min,
-                        cdf_bins_max=cfg.cdf_bins_max,
-                    )
-                    for _ in range(3)
-                ],
-                axis=-1,
+            q_ref[:, adr : adr + 4] = _generate_quaternion_trajectory(
+                rng, duration, dt,
+                ang_vel_min=cfg.ang_vel_range[0],
+                ang_vel_max=cfg.ang_vel_range[1],
+                t_min=cfg.keyframe_interval[0],
+                t_max=cfg.keyframe_interval[1],
+                standstill_prob=cfg.standstill_prob,
+                standstill_t_min=cfg.standstill_duration[0],
+                standstill_t_max=cfg.standstill_duration[1],
+                delta_ang_min=cfg.delta_ang_min,
+                delta_ang_max=cfg.delta_ang_max,
+                randomized_interpolation=cfg.randomized_interpolation,
+                cdf_bins_min=cfg.cdf_bins_min,
+                cdf_bins_max=cfg.cdf_bins_max,
             )
-            q_ref[:, adr : adr + 4] = _euler_to_quat(euler)
 
         elif typ == "free":
             assert isinstance(cfg, FreeMotion)
-            # Rotation: 3 euler angles -> quaternion
-            euler = np.stack(
-                [
-                    _generate_angle_trajectory(
-                        rng,
-                        duration,
-                        dt,
-                        dang_min=cfg.ang_vel_range[0],
-                        dang_max=cfg.ang_vel_range[1],
-                        t_min=cfg.keyframe_interval[0],
-                        t_max=cfg.keyframe_interval[1],
-                        standstill_prob=cfg.standstill_prob,
-                        standstill_t_min=cfg.standstill_duration[0],
-                        standstill_t_max=cfg.standstill_duration[1],
-                        delta_ang_min=cfg.delta_ang_min,
-                        delta_ang_max=cfg.delta_ang_max,
-                        range_of_motion=False,
-                        range_of_motion_method="coinflip",
-                        randomized_interpolation=cfg.randomized_interpolation,
-                        cdf_bins_min=cfg.cdf_bins_min,
-                        cdf_bins_max=cfg.cdf_bins_max,
-                    )
-                    for _ in range(3)
-                ],
-                axis=-1,
+            quats = _generate_quaternion_trajectory(
+                rng, duration, dt,
+                ang_vel_min=cfg.ang_vel_range[0],
+                ang_vel_max=cfg.ang_vel_range[1],
+                t_min=cfg.keyframe_interval[0],
+                t_max=cfg.keyframe_interval[1],
+                standstill_prob=cfg.standstill_prob,
+                standstill_t_min=cfg.standstill_duration[0],
+                standstill_t_max=cfg.standstill_duration[1],
+                delta_ang_min=cfg.delta_ang_min,
+                delta_ang_max=cfg.delta_ang_max,
+                randomized_interpolation=cfg.randomized_interpolation,
+                cdf_bins_min=cfg.cdf_bins_min,
+                cdf_bins_max=cfg.cdf_bins_max,
             )
-            quats = _euler_to_quat(euler)
 
             # Translation
             if cfg.translation == "track":
@@ -506,6 +483,199 @@ def _cdf_cos_interpolate(
 
     f = np.where(t > kf_times[-1], kf_values[-1], f)
     return f
+
+
+# ── Quaternion trajectory generation ──────────────────────────────────────
+
+
+def _random_unit_quaternion(rng: np.random.Generator) -> np.ndarray:
+    """Generate a uniformly random unit quaternion on SO(3).
+
+    Uses the Shoemake method for uniform random rotations.
+    Returns [w, x, y, z].
+    """
+    u = rng.uniform(0, 1, 3)
+    w = np.sqrt(1 - u[0]) * np.sin(2 * np.pi * u[1])
+    x = np.sqrt(1 - u[0]) * np.cos(2 * np.pi * u[1])
+    y = np.sqrt(u[0]) * np.sin(2 * np.pi * u[2])
+    z = np.sqrt(u[0]) * np.cos(2 * np.pi * u[2])
+    return np.array([w, x, y, z])
+
+
+def _slerp(q0: np.ndarray, q1: np.ndarray, t: np.ndarray) -> np.ndarray:
+    """Spherical linear interpolation between two quaternions.
+
+    Args:
+        q0: Start quaternion, shape (4,) [w, x, y, z].
+        q1: End quaternion, shape (4,) [w, x, y, z].
+        t: Interpolation parameters, shape (N,) in [0, 1].
+
+    Returns:
+        Interpolated quaternions, shape (N, 4).
+    """
+    dot = np.dot(q0, q1)
+    # Ensure shortest path
+    if dot < 0:
+        q1 = -q1
+        dot = -dot
+    dot = np.clip(dot, -1.0, 1.0)
+
+    # Near-parallel: fall back to normalized linear interpolation
+    if dot > 0.9995:
+        result = q0[None, :] * (1 - t[:, None]) + q1[None, :] * t[:, None]
+        return result / np.linalg.norm(result, axis=-1, keepdims=True)
+
+    theta = np.arccos(dot)
+    sin_theta = np.sin(theta)
+    s0 = np.sin((1 - t) * theta) / sin_theta
+    s1 = np.sin(t * theta) / sin_theta
+    return s0[:, None] * q0[None, :] + s1[:, None] * q1[None, :]
+
+
+def _geodesic_angle(q0: np.ndarray, q1: np.ndarray) -> float:
+    """Compute the geodesic angle between two unit quaternions."""
+    dot = abs(np.dot(q0, q1))
+    dot = min(dot, 1.0)
+    return 2.0 * np.arccos(dot)
+
+
+def _generate_quaternion_trajectory(
+    rng: np.random.Generator,
+    duration: float,
+    dt: float,
+    ang_vel_min: float = 0.2,
+    ang_vel_max: float = 2.0,
+    t_min: float = 0.3,
+    t_max: float = 1.5,
+    max_iter: int = 10,
+    standstill_prob: float = 0.0,
+    standstill_t_min: float = 0.5,
+    standstill_t_max: float = 5.0,
+    delta_ang_min: float = 0.0,
+    delta_ang_max: float = 2 * np.pi,
+    randomized_interpolation: bool = False,
+    cdf_bins_min: int = 5,
+    cdf_bins_max: int | None = None,
+) -> np.ndarray:
+    """Generate a random quaternion trajectory using keyframe + SLERP.
+
+    Uses uniform SO(3) sampling for keyframes and SLERP interpolation
+    with cosine-warped (or CDF-warped) parameter for smooth motion.
+
+    Returns:
+        Array of shape (T, 4) with [w, x, y, z] quaternions.
+    """
+    T = round(duration / dt)
+    q0 = _random_unit_quaternion(rng)
+
+    max_kf = round(duration / t_min) + 2
+    kf_times = np.zeros(max_kf)
+    kf_quats = np.zeros((max_kf, 4))
+    kf_quats[0] = q0
+    n_kf = 1
+
+    t = 0.0
+    q_cur = q0
+    while t < duration:
+        if standstill_prob > 0.0 and rng.random() < standstill_prob:
+            delta_t = rng.uniform(standstill_t_min, standstill_t_max)
+            q_next = q_cur  # hold current orientation
+        else:
+            found = False
+            for _ in range(max_iter):
+                delta_t = rng.uniform(t_min, t_max)
+                q_next = _random_unit_quaternion(rng)
+                angle = _geodesic_angle(q_cur, q_next)
+                ang_vel = angle / delta_t
+
+                if (delta_ang_min <= angle <= delta_ang_max
+                        and ang_vel_min <= ang_vel <= ang_vel_max):
+                    found = True
+                    break
+
+            if not found:
+                # Fallback: small rotation around a random axis
+                delta_t = rng.uniform(t_min, t_max)
+                angle = ang_vel_min * delta_t
+                axis = rng.standard_normal(3)
+                axis = axis / (np.linalg.norm(axis) + 1e-10)
+                half = angle / 2
+                q_next = np.array([np.cos(half), *(np.sin(half) * axis)])
+                # Compose: q_next = q_delta * q_cur
+                q_next = _qmul(q_next, q_cur)
+                q_next = q_next / np.linalg.norm(q_next)
+
+        t += delta_t
+        q_cur = q_next
+        kf_times[n_kf] = t
+        kf_quats[n_kf] = q_cur
+        n_kf += 1
+        if n_kf >= max_kf:
+            break
+
+    kf_times = kf_times[:n_kf]
+    kf_quats = kf_quats[:n_kf]
+
+    t_grid = np.arange(T) * dt
+    return _slerp_interpolate(t_grid, kf_times, kf_quats, rng,
+                              randomized_interpolation, cdf_bins_min, cdf_bins_max)
+
+
+def _qmul(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Quaternion multiplication (single pair). [w, x, y, z] convention."""
+    w = a[0]*b[0] - a[1]*b[1] - a[2]*b[2] - a[3]*b[3]
+    x = a[0]*b[1] + a[1]*b[0] + a[2]*b[3] - a[3]*b[2]
+    y = a[0]*b[2] - a[1]*b[3] + a[2]*b[0] + a[3]*b[1]
+    z = a[0]*b[3] + a[1]*b[2] - a[2]*b[1] + a[3]*b[0]
+    return np.array([w, x, y, z])
+
+
+def _slerp_interpolate(
+    t_grid: np.ndarray,
+    kf_times: np.ndarray,
+    kf_quats: np.ndarray,
+    rng: np.random.Generator,
+    randomized: bool = False,
+    cdf_bins_min: int = 5,
+    cdf_bins_max: int | None = None,
+) -> np.ndarray:
+    """Interpolate quaternion keyframes using SLERP with cosine-warped alpha."""
+    n_kf = len(kf_times)
+    seg_idx = np.clip(np.searchsorted(kf_times, t_grid, side="right"), 1, n_kf - 1)
+    dx = kf_times[seg_idx] - kf_times[seg_idx - 1]
+    alpha = np.where(dx == 0, 0.0,
+                     (t_grid - kf_times[seg_idx - 1]) / np.where(dx == 0, 1.0, dx))
+    alpha = np.clip(alpha, 0.0, 1.0)
+
+    # Apply cosine easing for smooth acceleration/deceleration
+    if randomized:
+        cdfs = [_generate_cdf(rng, cdf_bins_min, cdf_bins_max) for _ in range(n_kf)]
+        warped = np.empty_like(alpha)
+        for seg in range(1, n_kf):
+            mask = seg_idx == seg
+            if np.any(mask):
+                warped[mask] = _biject_alpha(alpha[mask], cdfs[seg])
+        alpha = warped
+
+    # Cosine easing: alpha_cos = 0.5 * (1 - cos(alpha * pi))
+    alpha = 0.5 * (1.0 - np.cos(alpha * np.pi))
+
+    # SLERP each sample between its pair of keyframes
+    result = np.zeros((len(t_grid), 4))
+    for seg in range(1, n_kf):
+        mask = seg_idx == seg
+        if not np.any(mask):
+            continue
+        q0 = kf_quats[seg - 1]
+        q1 = kf_quats[seg]
+        result[mask] = _slerp(q0, q1, alpha[mask])
+
+    # Beyond last keyframe: hold
+    beyond = t_grid > kf_times[-1]
+    if np.any(beyond):
+        result[beyond] = kf_quats[-1]
+
+    return result
 
 
 # ── Utilities ────────────────────────────────────────────────────────────────
