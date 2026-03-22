@@ -104,19 +104,34 @@ def _random_perpendicular_axes(rng):
 
 def _make_motion_presets():
     """Map ring's 4 registered MotionConfig presets to rcmg_mujoco types."""
+    import math
+
+    PI = math.pi
+
     cor_slide_default = rm.HingeMotion(
         vel_range=(0.00001, 0.5),
         pos_range=(-0.4, 0.4),
         keyframe_interval=(0.2, 2.0),
         initial_pos=0.0,
+        range_of_motion=False,
+        randomized_interpolation=True,
+        cdf_bins_min=5,
     )
     return {
         "standard": {
             "hinge": rm.HingeMotion(
-                vel_range=(0.1, 3.0), keyframe_interval=(0.05, 0.30)
+                vel_range=(0.1, 3.0),
+                keyframe_interval=(0.05, 0.30),
+                randomized_interpolation=True,
+                cdf_bins_min=1,
+                cdf_bins_max=5,
             ),
             "residual_hinge": rm.HingeMotion(
-                vel_range=(0.1, 5.0), keyframe_interval=(0.05, 0.4)
+                vel_range=(0.1, 5.0),
+                keyframe_interval=(0.05, 0.4),
+                randomized_interpolation=True,
+                cdf_bins_min=1,
+                cdf_bins_max=5,
             ),
             "free": rm.FreeMotion(
                 ang_vel_range=(0.1, 3.0),
@@ -124,15 +139,37 @@ def _make_motion_presets():
                 translation="track",
                 lin_vel_range=(0.01, 0.1),
                 pos_range=(-0.5, 0.5),
+                randomized_interpolation=True,
+                cdf_bins_min=1,
+                cdf_bins_max=5,
             ),
-            "cor_slide": cor_slide_default,
+            "cor_slide": rm.HingeMotion(
+                vel_range=(0.00001, 0.5),
+                pos_range=(-0.4, 0.4),
+                keyframe_interval=(0.2, 2.0),
+                initial_pos=0.0,
+                range_of_motion=False,
+                randomized_interpolation=True,
+                cdf_bins_min=1,
+                cdf_bins_max=5,
+            ),
         },
         "expSlow": {
             "hinge": rm.HingeMotion(
-                vel_range=(0.1, 1.0), keyframe_interval=(0.75, 3.0)
+                vel_range=(0.1, 1.0),
+                keyframe_interval=(0.75, 3.0),
+                delta_ang_min=0.4,
+                range_of_motion_method="sigmoid",
+                randomized_interpolation=True,
+                cdf_bins_min=1,
+                cdf_bins_max=5,
             ),
             "residual_hinge": rm.HingeMotion(
-                vel_range=(0.1, 5.0), keyframe_interval=(0.05, 0.4)
+                vel_range=(0.1, 5.0),
+                keyframe_interval=(0.05, 0.4),
+                randomized_interpolation=True,
+                cdf_bins_min=1,
+                cdf_bins_max=5,
             ),
             "free": rm.FreeMotion(
                 ang_vel_range=(0.1, 1.0),
@@ -140,36 +177,76 @@ def _make_motion_presets():
                 translation="track",
                 lin_vel_range=(0.01, 0.1),
                 pos_range=(-0.5, 0.5),
+                delta_ang_min=0.4,
+                randomized_interpolation=True,
+                cdf_bins_min=1,
+                cdf_bins_max=5,
             ),
             "cor_slide": rm.HingeMotion(
                 vel_range=(0.00001, 0.3),
                 pos_range=(-0.4, 0.4),
                 keyframe_interval=(0.2, 2.0),
                 initial_pos=0.0,
+                range_of_motion=False,
+                randomized_interpolation=True,
+                cdf_bins_min=1,
+                cdf_bins_max=5,
             ),
         },
         "expFast": {
             "hinge": rm.HingeMotion(
-                vel_range=(0.1, 3.14159), keyframe_interval=(0.4, 1.1)
+                vel_range=(0.1, PI),
+                keyframe_interval=(0.4, 1.1),
+                delta_ang_min=PI / 3,
+                delta_ang_max=11 * PI / 18,
+                range_of_motion_method="sigmoid",
+                randomized_interpolation=True,
+                cdf_bins_min=1,
+                cdf_bins_max=3,
             ),
             "residual_hinge": rm.HingeMotion(
-                vel_range=(0.1, 5.0), keyframe_interval=(0.05, 0.4)
+                vel_range=(0.1, 5.0),
+                keyframe_interval=(0.05, 0.4),
+                randomized_interpolation=True,
+                cdf_bins_min=1,
+                cdf_bins_max=3,
             ),
             "free": rm.FreeMotion(
-                ang_vel_range=(0.1, 3.14159),
+                ang_vel_range=(0.1, PI),
                 keyframe_interval=(0.4, 1.1),
                 translation="track",
                 lin_vel_range=(0.01, 0.1),
                 pos_range=(-0.5, 0.5),
+                delta_ang_min=PI / 3,
+                delta_ang_max=11 * PI / 18,
+                randomized_interpolation=True,
+                cdf_bins_min=1,
+                cdf_bins_max=3,
             ),
-            "cor_slide": cor_slide_default,
+            "cor_slide": rm.HingeMotion(
+                vel_range=(0.00001, 0.5),
+                pos_range=(-0.4, 0.4),
+                keyframe_interval=(0.2, 2.0),
+                initial_pos=0.0,
+                range_of_motion=False,
+                randomized_interpolation=True,
+                cdf_bins_min=1,
+                cdf_bins_max=3,
+            ),
         },
         "hinUndHer": {
             "hinge": rm.HingeMotion(
-                vel_range=(0.1, 3.0), keyframe_interval=(0.3, 1.5)
+                vel_range=(0.1, 3.0),
+                keyframe_interval=(0.3, 1.5),
+                delta_ang_min=0.5,
+                randomized_interpolation=True,
+                cdf_bins_min=5,
             ),
             "residual_hinge": rm.HingeMotion(
-                vel_range=(0.1, 5.0), keyframe_interval=(0.05, 0.4)
+                vel_range=(0.1, 5.0),
+                keyframe_interval=(0.05, 0.4),
+                randomized_interpolation=True,
+                cdf_bins_min=5,
             ),
             "free": rm.FreeMotion(
                 ang_vel_range=(0.1, 3.0),
@@ -177,8 +254,19 @@ def _make_motion_presets():
                 translation="track",
                 lin_vel_range=(0.01, 0.1),
                 pos_range=(-0.5, 0.5),
+                delta_ang_min=0.5,
+                randomized_interpolation=True,
+                cdf_bins_min=5,
             ),
-            "cor_slide": cor_slide_default,
+            "cor_slide": rm.HingeMotion(
+                vel_range=(0.00001, 0.5),
+                pos_range=(-0.4, 0.4),
+                keyframe_interval=(0.2, 2.0),
+                initial_pos=0.0,
+                range_of_motion=False,
+                randomized_interpolation=True,
+                cdf_bins_min=5,
+            ),
         },
     }
 

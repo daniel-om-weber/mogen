@@ -1,6 +1,6 @@
 # Pipeline Differences: `train_step1_mujoco.py` vs `train_step1_generateData_v2.py`
 
-Status as of 2026-03-13. Sensor math equivalence verified (17/17 tests pass).
+Status as of 2026-03-22. Sensor math equivalence verified (17/17 tests pass).
 
 ---
 
@@ -44,35 +44,31 @@ When `--imu_motion_artifacts` is enabled, MuJoCo switches to dynamic mode with P
 
 ---
 
-## 5. Trajectory Interpolation Method
+## 5. Trajectory Interpolation Method — RESOLVED
 
 **Impact: LOW-MEDIUM**
 
-Ring's 4 presets all set `randomized_interpolation_angle=True` with `cdf_bins_min/max`, using a randomized CDF-based interpolation between keyframes. MuJoCo uses standard cosine interpolation (`_cos_interpolate`).
+Ring's 4 presets all set `randomized_interpolation_angle=True` with `cdf_bins_min/max`, using a randomized CDF-based interpolation between keyframes.
 
-Both produce smooth trajectories, but the statistical distribution of accelerations/velocities within a segment will differ.
+MuJoCo now implements the same CDF-based interpolation via `_generate_cdf` and `_cdf_cos_interpolate`. Per keyframe segment, a random monotonic CDF is generated and used to warp the interpolation alpha before applying cosine interpolation. The `randomized_interpolation`, `cdf_bins_min`, and `cdf_bins_max` fields are available on all motion config types.
 
-- [ ] TODO: address
+- [x] Resolved: CDF-based interpolation implemented and enabled in all presets
 
 ---
 
-## 6. MotionConfig Parameter Fidelity
+## 6. MotionConfig Parameter Fidelity — RESOLVED
 
 **Impact: LOW-MEDIUM**
 
-Ring's `MotionConfig` has fields that MuJoCo's `HingeMotion`/`FreeMotion` don't expose:
-
 | Parameter | ring | MuJoCo |
 |-----------|------|--------|
-| `delta_ang_min/max` | Per-preset (e.g. expFast: 60–110°) | Not implemented |
-| `range_of_motion_hinge_method` | "sigmoid" in expSlow/expFast | Not implemented |
-| `ang0_min/max` (initial angle) | Sampled from [-π, π] | Starts from 0 |
-| `rom_halfsize` | Constrains motion around initial angle | Not implemented |
-| `cdf_bins_min/max` | Controls interpolation shape | Not applicable (uses cosine) |
+| `delta_ang_min/max` | Per-preset (e.g. expFast: 60–110°) | Implemented on HingeMotion/BallMotion/FreeMotion |
+| `range_of_motion_hinge_method` | "sigmoid" in expSlow/expFast | Implemented: "uniform", "sigmoid", "coinflip" |
+| `ang0_min/max` (initial angle) | Sampled from [-π, π] | Already matches (hardcoded in `_generate_angle_trajectory`) |
+| `rom_halfsize` | Constrains motion around initial angle | Implemented on HingeMotion |
+| `cdf_bins_min/max` | Controls interpolation shape | Implemented (see #5) |
 
-The core velocity and timing ranges (`vel_range` ↔ `dang_min/max`, `keyframe_interval` ↔ `t_min/t_max`) are mapped correctly.
-
-- [ ] TODO: address
+- [x] Resolved: all key parameters implemented and threaded through presets
 
 ---
 
@@ -85,9 +81,9 @@ The core velocity and timing ranges (`vel_range` ↔ `dang_min/max`, `keyframe_i
 | What's randomized | Hinge damping, uniform [1.0, 10.0] | Joint axes (`rr_imp`), damping, spring stiffness |
 | `joint_params` shape | `(1,)` — damping value | Dict with axis vectors and damping |
 
-This follows directly from difference #1 (joint model).
+This follows directly from difference #1 (joint model). Not relevant for sensor data comparison — only affects training loop metadata.
 
-- [ ] TODO: address
+- [x] Resolved: not blocking for milestone 1 (data comparison)
 
 ---
 

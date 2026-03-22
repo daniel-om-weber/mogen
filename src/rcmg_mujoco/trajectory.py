@@ -48,19 +48,27 @@ def generate_q_ref(
             q_ref[:, adr] = _generate_scalar_trajectory(cfg, typ, duration, dt, rng)
 
         elif typ == "ball":
+            assert isinstance(cfg, BallMotion)
             euler = np.stack(
                 [
                     _generate_angle_trajectory(
                         rng,
                         duration,
                         dt,
-                        cfg.ang_vel_range[0],
-                        cfg.ang_vel_range[1],
-                        cfg.keyframe_interval[0],
-                        cfg.keyframe_interval[1],
+                        dang_min=cfg.ang_vel_range[0],
+                        dang_max=cfg.ang_vel_range[1],
+                        t_min=cfg.keyframe_interval[0],
+                        t_max=cfg.keyframe_interval[1],
                         standstill_prob=cfg.standstill_prob,
                         standstill_t_min=cfg.standstill_duration[0],
                         standstill_t_max=cfg.standstill_duration[1],
+                        delta_ang_min=cfg.delta_ang_min,
+                        delta_ang_max=cfg.delta_ang_max,
+                        range_of_motion=False,
+                        range_of_motion_method="coinflip",
+                        randomized_interpolation=cfg.randomized_interpolation,
+                        cdf_bins_min=cfg.cdf_bins_min,
+                        cdf_bins_max=cfg.cdf_bins_max,
                     )
                     for _ in range(3)
                 ],
@@ -77,13 +85,20 @@ def generate_q_ref(
                         rng,
                         duration,
                         dt,
-                        cfg.ang_vel_range[0],
-                        cfg.ang_vel_range[1],
-                        cfg.keyframe_interval[0],
-                        cfg.keyframe_interval[1],
+                        dang_min=cfg.ang_vel_range[0],
+                        dang_max=cfg.ang_vel_range[1],
+                        t_min=cfg.keyframe_interval[0],
+                        t_max=cfg.keyframe_interval[1],
                         standstill_prob=cfg.standstill_prob,
                         standstill_t_min=cfg.standstill_duration[0],
                         standstill_t_max=cfg.standstill_duration[1],
+                        delta_ang_min=cfg.delta_ang_min,
+                        delta_ang_max=cfg.delta_ang_max,
+                        range_of_motion=False,
+                        range_of_motion_method="coinflip",
+                        randomized_interpolation=cfg.randomized_interpolation,
+                        cdf_bins_min=cfg.cdf_bins_min,
+                        cdf_bins_max=cfg.cdf_bins_max,
                     )
                     for _ in range(3)
                 ],
@@ -109,6 +124,9 @@ def generate_q_ref(
                             standstill_prob=cfg.standstill_prob,
                             standstill_t_min=cfg.standstill_duration[0],
                             standstill_t_max=cfg.standstill_duration[1],
+                            randomized_interpolation=cfg.randomized_interpolation,
+                            cdf_bins_min=cfg.cdf_bins_min,
+                            cdf_bins_max=cfg.cdf_bins_max,
                         )
                         for _ in range(3)
                     ],
@@ -143,6 +161,14 @@ def _generate_scalar_trajectory(
             standstill_prob=cfg.standstill_prob,
             standstill_t_min=cfg.standstill_duration[0],
             standstill_t_max=cfg.standstill_duration[1],
+            delta_ang_min=cfg.delta_ang_min,
+            delta_ang_max=cfg.delta_ang_max,
+            range_of_motion=cfg.range_of_motion,
+            range_of_motion_method=cfg.range_of_motion_method,
+            rom_halfsize=cfg.rom_halfsize,
+            randomized_interpolation=cfg.randomized_interpolation,
+            cdf_bins_min=cfg.cdf_bins_min,
+            cdf_bins_max=cfg.cdf_bins_max,
         )
     else:
         # slide joint
@@ -160,7 +186,38 @@ def _generate_scalar_trajectory(
             standstill_t_min=cfg.standstill_duration[0],
             standstill_t_max=cfg.standstill_duration[1],
             initial_pos=cfg.initial_pos,
+            randomized_interpolation=cfg.randomized_interpolation,
+            cdf_bins_min=cfg.cdf_bins_min,
+            cdf_bins_max=cfg.cdf_bins_max,
         )
+
+
+# ── Sign bias helpers (ROM methods) ─────────────────────────────────────────
+
+
+def _sign_probability_positive(phi: float, method: str) -> float:
+    """Return probability of choosing sign=+1 for next keyframe."""
+    if method == "coinflip":
+        return 0.5
+    elif method == "uniform":
+        return 0.5 * (1.0 - phi / np.pi)
+    elif method.startswith("sigmoid"):
+        scale = 1.5
+        parts = method.split("-")
+        if len(parts) == 2:
+            scale = float(parts[1])
+        hardcut = np.pi - 0.01
+        if phi > hardcut:
+            return 0.0
+        elif phi < -hardcut:
+            return 1.0
+        else:
+            return 1.0 / (1.0 + np.exp(scale * phi))
+    else:
+        raise ValueError(f"Unknown ROM method: {method}")
+
+
+# ── Angle trajectory generation ──────────────────────────────────────────────
 
 
 def _generate_angle_trajectory(
@@ -175,14 +232,26 @@ def _generate_angle_trajectory(
     standstill_prob: float = 0.0,
     standstill_t_min: float = 0.5,
     standstill_t_max: float = 5.0,
+    delta_ang_min: float = 0.0,
+    delta_ang_max: float = 2 * np.pi,
+    range_of_motion: bool = True,
+    range_of_motion_method: str = "uniform",
+    rom_halfsize: float = 2 * np.pi,
+    randomized_interpolation: bool = False,
+    cdf_bins_min: int = 5,
+    cdf_bins_max: int | None = None,
 ) -> np.ndarray:
     """Generate a random angle trajectory using keyframe + cosine interpolation.
 
-    Port of ring's random_angle_over_time.
+    Port of ring's random_angle_over_time + _resolve_range_of_motion.
     """
     ang_0 = rng.uniform(-np.pi, np.pi)
+    rom_lower = ang_0 - rom_halfsize
+    rom_upper = ang_0 + rom_halfsize
 
-    # Preallocate keyframes: (time, value)
+    if not range_of_motion:
+        range_of_motion_method = "coinflip"
+
     max_kf = int(duration / t_min) + 2
     kf_times = np.zeros(max_kf)
     kf_values = np.zeros(max_kf)
@@ -195,25 +264,51 @@ def _generate_angle_trajectory(
         if standstill_prob > 0.0 and rng.random() < standstill_prob:
             delta_t = rng.uniform(standstill_t_min, standstill_t_max)
         else:
-            # Try to find a valid next keyframe
             found = False
             for _ in range(max_iter):
                 delta_t = rng.uniform(t_min, t_max)
-                sign = rng.choice([-1.0, 1.0])
-                delta_ang = sign * rng.uniform(dang_min * delta_t, dang_max * delta_t)
-                next_phi = phi + delta_ang
 
-                # Check velocity constraints
-                actual_vel = abs(delta_ang) / delta_t
-                if dang_min <= actual_vel <= dang_max:
+                # Choose direction with ROM bias
+                p_pos = _sign_probability_positive(phi, range_of_motion_method)
+                sign = 1.0 if rng.random() < p_pos else -1.0
+
+                # Compute bounds for next angle
+                lower = phi + sign * dang_min * delta_t
+                upper = phi + sign * dang_max * delta_t
+
+                if range_of_motion:
+                    lower = np.clip(lower, -np.pi, np.pi)
+                    upper = np.clip(upper, -np.pi, np.pi)
+
+                # Sort so lower <= upper
+                lower, upper = min(lower, upper), max(lower, upper)
+
+                # Clip to ROM bounds
+                lower = max(lower, rom_lower)
+                upper = min(upper, rom_upper)
+
+                if lower >= upper:
+                    continue
+
+                next_phi = rng.uniform(lower, upper)
+
+                # Validate constraints
+                delta_phi = abs(next_phi - phi)
+                dang = delta_phi / delta_t
+                if (delta_ang_min <= delta_phi <= delta_ang_max
+                        and dang_min <= dang <= dang_max):
                     phi = next_phi
                     found = True
                     break
 
             if not found:
+                # Fallback: minimal step in biased direction
                 delta_t = rng.uniform(t_min, t_max)
-                sign = rng.choice([-1.0, 1.0])
+                p_pos = _sign_probability_positive(phi, range_of_motion_method)
+                sign = 1.0 if rng.random() < p_pos else -1.0
                 phi = phi + sign * dang_min * delta_t
+                if range_of_motion:
+                    phi = np.clip(phi, rom_lower, rom_upper)
 
         t += delta_t
         kf_times[n_kf] = t
@@ -222,18 +317,24 @@ def _generate_angle_trajectory(
         if n_kf >= max_kf:
             break
 
-    # Trim
     kf_times = kf_times[:n_kf]
     kf_values = kf_values[:n_kf]
 
-    # Resample via cosine interpolation
     N = int(duration / dt)
     t_grid = np.arange(N) * dt
-    result = _cos_interpolate(t_grid, kf_times, kf_values)
 
-    # Wrap to [-pi, pi]
+    if randomized_interpolation:
+        result = _cdf_cos_interpolate(
+            t_grid, kf_times, kf_values, rng, cdf_bins_min, cdf_bins_max
+        )
+    else:
+        result = _cos_interpolate(t_grid, kf_times, kf_values)
+
     result = _wrap_to_pi(result)
     return result
+
+
+# ── Position trajectory generation ───────────────────────────────────────────
 
 
 def _generate_position_trajectory(
@@ -251,6 +352,9 @@ def _generate_position_trajectory(
     standstill_t_min: float = 0.5,
     standstill_t_max: float = 5.0,
     initial_pos: float | None = None,
+    randomized_interpolation: bool = False,
+    cdf_bins_min: int = 5,
+    cdf_bins_max: int | None = None,
 ) -> np.ndarray:
     """Generate a random position trajectory with position bounds.
 
@@ -303,7 +407,16 @@ def _generate_position_trajectory(
 
     N = int(duration / dt)
     t_grid = np.arange(N) * dt
-    return _cos_interpolate(t_grid, kf_times, kf_values)
+
+    if randomized_interpolation:
+        return _cdf_cos_interpolate(
+            t_grid, kf_times, kf_values, rng, cdf_bins_min, cdf_bins_max
+        )
+    else:
+        return _cos_interpolate(t_grid, kf_times, kf_values)
+
+
+# ── Interpolation ────────────────────────────────────────────────────────────
 
 
 def _cos_interpolate(
@@ -327,6 +440,77 @@ def _cos_interpolate(
     return f
 
 
+def _generate_cdf(
+    rng: np.random.Generator,
+    bins_min: int,
+    bins_max: int | None,
+) -> np.ndarray:
+    """Generate a random monotonic CDF on [0, 1].
+
+    Returns array of shape (n_bins + 1,) starting at 0.0 and ending at 1.0.
+    Port of ring's _generate_cdf.
+    """
+    if bins_max is None or bins_max == bins_min:
+        n_bins = bins_min
+    else:
+        n_bins = rng.integers(bins_min, bins_max + 1)
+
+    vals = rng.uniform(0.0, 1.0, size=n_bins)
+    cdf = np.cumsum(vals)
+    cdf = cdf / cdf[-1]  # normalize to [0, 1]
+    return np.concatenate(([0.0], cdf))
+
+
+def _biject_alpha(alpha: np.ndarray, cdf: np.ndarray) -> np.ndarray:
+    """Remap alpha through a CDF using linear interpolation.
+
+    cdf is shape (n+1,) with cdf[0]=0, cdf[-1]=1.
+    The x-coordinates are evenly spaced on [0, 1].
+    """
+    n = len(cdf) - 1
+    cdf_x = np.linspace(0.0, 1.0, n + 1)
+    return np.interp(alpha, cdf_x, cdf)
+
+
+def _cdf_cos_interpolate(
+    t: np.ndarray,
+    kf_times: np.ndarray,
+    kf_values: np.ndarray,
+    rng: np.random.Generator,
+    bins_min: int = 5,
+    bins_max: int | None = None,
+) -> np.ndarray:
+    """Cosine interpolation with per-segment CDF alpha warping.
+
+    Port of ring's randomized interpolation.
+    """
+    n_kf = len(kf_times)
+    seg_idx = np.clip(np.searchsorted(kf_times, t, side="right"), 1, n_kf - 1)
+    dx = kf_times[seg_idx] - kf_times[seg_idx - 1]
+    alpha = np.where(
+        dx == 0, 0.0, (t - kf_times[seg_idx - 1]) / np.where(dx == 0, 1.0, dx)
+    )
+    alpha = np.clip(alpha, 0.0, 1.0)
+
+    # Generate one CDF per keyframe segment and warp alpha
+    cdfs = [_generate_cdf(rng, bins_min, bins_max) for _ in range(n_kf)]
+    warped_alpha = np.empty_like(alpha)
+    for seg in range(1, n_kf):
+        mask = seg_idx == seg
+        if np.any(mask):
+            warped_alpha[mask] = _biject_alpha(alpha[mask], cdfs[seg])
+
+    x1 = kf_values[seg_idx - 1]
+    x2 = kf_values[seg_idx]
+    f = (x1 + x2) / 2 + (x1 - x2) / 2 * np.cos(warped_alpha * np.pi)
+
+    f = np.where(t > kf_times[-1], kf_values[-1], f)
+    return f
+
+
+# ── Utilities ────────────────────────────────────────────────────────────────
+
+
 def _wrap_to_pi(phi: np.ndarray) -> np.ndarray:
     return (phi + np.pi) % (2 * np.pi) - np.pi
 
@@ -341,7 +525,6 @@ def _euler_to_quat(angles: np.ndarray) -> np.ndarray:
         Array of shape (N, 4) with [w, x, y, z] quaternions.
     """
     # ZYX intrinsic: R = Rz * Ry * Rx
-    # Equivalent to constructing three axis-angle quats and multiplying
     z, y, x = angles[:, 0], angles[:, 1], angles[:, 2]
 
     cx, sx = np.cos(x / 2), np.sin(x / 2)
@@ -356,7 +539,6 @@ def _euler_to_quat(angles: np.ndarray) -> np.ndarray:
 
     quats = np.stack([w, qx, qy, qz], axis=-1)
 
-    # Normalize
     norms = np.linalg.norm(quats, axis=-1, keepdims=True)
     quats = quats / np.where(norms == 0, 1.0, norms)
 
