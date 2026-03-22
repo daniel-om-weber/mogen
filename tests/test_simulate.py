@@ -1,7 +1,7 @@
 import numpy as np
 
 import rcmg_mujoco as rm
-from conftest import PENDULUM_XML, FREE_BODY_XML, BALL_SLIDES_XML
+from conftest import PENDULUM_XML, FREE_BODY_XML, BALL_SLIDES_XML, MULTI_FREE_XML
 
 
 def test_simulate_constant_reference():
@@ -102,3 +102,29 @@ def test_simulate_thread_safety():
     assert len(results) == 2
     np.testing.assert_array_equal(model.mj_model.jnt_stiffness, orig_stiffness)
     np.testing.assert_array_equal(model.mj_model.dof_damping, orig_damping)
+
+
+def test_simulate_multiple_free_joints():
+    """Both free joint bodies should fall under gravity independently."""
+    model = rm.Model(MULTI_FREE_XML)
+    T = 100
+    nq = model.nq  # 14 for two free joints
+
+    q_ref = np.zeros((T, nq))
+    # Body 1: pos (0,0,2), identity quat
+    q_ref[:, 2] = 2.0
+    q_ref[:, 3] = 1.0
+    # Body 2: pos (1,0,2), identity quat
+    q_ref[:, 7] = 1.0
+    q_ref[:, 9] = 2.0
+    q_ref[:, 10] = 1.0
+
+    motion = {
+        "root1": rm.FreeMotion(translation="physics"),
+        "root2": rm.FreeMotion(translation="physics"),
+    }
+    traj, _, _ = rm.simulate(model, q_ref, motion=motion)
+
+    # Both bodies should have fallen
+    assert traj.q[-1, 2] < 2.0   # body1 z
+    assert traj.q[-1, 9] < 2.0   # body2 z

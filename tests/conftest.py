@@ -53,6 +53,22 @@ BALL_SLIDES_XML = """
 </mujoco>
 """
 
+MULTI_FREE_XML = """
+<mujoco>
+  <option timestep="0.01" gravity="0 0 -9.81"/>
+  <worldbody>
+    <body name="box1" pos="0 0 2">
+      <joint name="root1" type="free"/>
+      <geom type="box" size="0.1 0.1 0.1" mass="1"/>
+    </body>
+    <body name="box2" pos="1 0 2">
+      <joint name="root2" type="free"/>
+      <geom type="box" size="0.1 0.1 0.1" mass="1"/>
+    </body>
+  </worldbody>
+</mujoco>
+"""
+
 BALL_JOINT_XML = """
 <mujoco>
   <option timestep="0.01"/>
@@ -79,6 +95,11 @@ def free_body_xml():
 @pytest.fixture
 def ball_slides_xml():
     return BALL_SLIDES_XML
+
+
+@pytest.fixture
+def multi_free_xml():
+    return MULTI_FREE_XML
 
 
 @pytest.fixture

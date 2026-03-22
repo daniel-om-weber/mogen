@@ -63,63 +63,57 @@ def simulate(
         for i in range(mj_model.nu)
     ]) if mj_model.nu > 0 else np.array([], dtype=int)
 
-    # Find free joint or ball joint and configure implicit spring tracking.
+    # Collect all free joints and ball joints for implicit spring tracking.
     # Free joint: set jnt_stiffness and update qpos_spring each timestep.
     # Ball joint: stiffness/damping set in MJCF; only qpos_spring needs updating.
     # MuJoCo handles spring forces implicitly in its solver.
-    free_joint_qpos_adr = None
-    free_joint_dof_adr = None
-    ball_joint_qpos_adr = None
-    needs_model_copy = False
-    physics_driven_translation = False
+    free_joints = []   # list of {"jnt_idx", "qpos_adr", "dof_adr", "physics_translation"}
+    ball_joints = []   # list of {"jnt_idx", "qpos_adr"}
 
     if not control.kinematic:
         for i in range(mj_model.njnt):
             if mj_model.jnt_type[i] == mujoco.mjtJoint.mjJNT_FREE:
-                free_joint_qpos_adr = mj_model.jnt_qposadr[i]
-                free_joint_dof_adr = mj_model.jnt_dofadr[i]
-                needs_model_copy = True
-                break
-
-        # Ball joint: stiffness/damping already in MJCF, just track qpos_spring
-        if free_joint_qpos_adr is None:
-            for i in range(mj_model.njnt):
-                if mj_model.jnt_type[i] == mujoco.mjtJoint.mjJNT_BALL:
-                    ball_joint_qpos_adr = mj_model.jnt_qposadr[i]
-                    needs_model_copy = True
-                    break
-
-    # Deep copy the model if we need to mutate stiffness/damping/qpos_spring,
-    # so the original model is never modified (thread-safe for simulate_batch).
-    if needs_model_copy:
-        mj_model = copy.deepcopy(mj_model)
-
-    if free_joint_qpos_adr is not None:
-        # Find the joint index again (safe since deepcopy preserves structure)
-        for i in range(mj_model.njnt):
-            if mj_model.jnt_type[i] == mujoco.mjtJoint.mjJNT_FREE:
                 jnt_name = mujoco.mj_id2name(mj_model, mujoco.mjtObj.mjOBJ_JOINT, i)
-
-                kp_rot = _P_ROT
-                if isinstance(control.kp, (int, float)):
-                    kp_rot = float(control.kp)
-
+                phys_trans = False
                 if motion is not None and jnt_name in motion:
                     cfg = motion[jnt_name]
                     if isinstance(cfg, FreeMotion) and cfg.translation == "physics":
-                        physics_driven_translation = True
+                        phys_trans = True
+                free_joints.append({
+                    "jnt_idx": i,
+                    "qpos_adr": mj_model.jnt_qposadr[i],
+                    "dof_adr": mj_model.jnt_dofadr[i],
+                    "physics_translation": phys_trans,
+                })
+            elif mj_model.jnt_type[i] == mujoco.mjtJoint.mjJNT_BALL:
+                ball_joints.append({
+                    "jnt_idx": i,
+                    "qpos_adr": mj_model.jnt_qposadr[i],
+                })
 
-                mj_model.jnt_stiffness[i] = kp_rot
-                if isinstance(control.kv, (int, float)) and control.kv > 0:
-                    kv_rot = float(control.kv)
-                    kv_pos = float(control.kv) if not physics_driven_translation else 0.0
-                else:
-                    kv_rot = _D_ROT
-                    kv_pos = _D_POS if not physics_driven_translation else 0.0
-                mj_model.dof_damping[free_joint_dof_adr:free_joint_dof_adr + 3] += kv_rot
-                mj_model.dof_damping[free_joint_dof_adr + 3:free_joint_dof_adr + 6] += kv_pos
+    # Deep copy the model if we need to mutate stiffness/damping/qpos_spring,
+    # so the original model is never modified (thread-safe for simulate_batch).
+    if free_joints or ball_joints:
+        mj_model = copy.deepcopy(mj_model)
 
-                break
+    # Configure stiffness and damping for each free joint
+    for fj in free_joints:
+        idx = fj["jnt_idx"]
+        dof_adr = fj["dof_adr"]
+
+        kp_rot = _P_ROT
+        if isinstance(control.kp, (int, float)):
+            kp_rot = float(control.kp)
+
+        mj_model.jnt_stiffness[idx] = kp_rot
+        if isinstance(control.kv, (int, float)) and control.kv > 0:
+            kv_rot = float(control.kv)
+            kv_pos = float(control.kv) if not fj["physics_translation"] else 0.0
+        else:
+            kv_rot = _D_ROT
+            kv_pos = _D_POS if not fj["physics_translation"] else 0.0
+        mj_model.dof_damping[dof_adr:dof_adr + 3] += kv_rot
+        mj_model.dof_damping[dof_adr + 3:dof_adr + 6] += kv_pos
 
     mj_data = mujoco.MjData(mj_model)
 
@@ -185,13 +179,12 @@ def simulate(
             if len(ctrl_qpos_map) > 0:
                 mj_data.ctrl[:] = q_ref[t, ctrl_qpos_map]
 
-            # Free joint: update spring reference (implicit PD)
-            if free_joint_qpos_adr is not None:
-                adr = free_joint_qpos_adr
+            # Update spring reference for all free/ball joints (implicit PD)
+            for fj in free_joints:
+                adr = fj["qpos_adr"]
                 mj_model.qpos_spring[adr:adr + 7] = q_ref[t, adr:adr + 7]
-            # Ball joint: update spring reference quaternion
-            elif ball_joint_qpos_adr is not None:
-                adr = ball_joint_qpos_adr
+            for bj in ball_joints:
+                adr = bj["qpos_adr"]
                 mj_model.qpos_spring[adr:adr + 4] = q_ref[t, adr:adr + 4]
 
             for _ in range(control.substeps):
