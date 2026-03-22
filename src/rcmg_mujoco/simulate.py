@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import concurrent.futures
+import copy
 from typing import TYPE_CHECKING
 
 import mujoco
@@ -50,7 +51,6 @@ def simulate(
         sensors = SensorConfig()
 
     mj_model = model.mj_model
-    mj_data = mujoco.MjData(mj_model)
 
     T = q_ref.shape[0]
     nq = mj_model.nq
@@ -70,17 +70,35 @@ def simulate(
     free_joint_qpos_adr = None
     free_joint_dof_adr = None
     ball_joint_qpos_adr = None
-    saved_stiffness = None
-    saved_damping = None
-    saved_qpos_spring = None
+    needs_model_copy = False
     physics_driven_translation = False
 
     if not control.kinematic:
         for i in range(mj_model.njnt):
             if mj_model.jnt_type[i] == mujoco.mjtJoint.mjJNT_FREE:
-                jnt_name = mujoco.mj_id2name(mj_model, mujoco.mjtObj.mjOBJ_JOINT, i)
                 free_joint_qpos_adr = mj_model.jnt_qposadr[i]
                 free_joint_dof_adr = mj_model.jnt_dofadr[i]
+                needs_model_copy = True
+                break
+
+        # Ball joint: stiffness/damping already in MJCF, just track qpos_spring
+        if free_joint_qpos_adr is None:
+            for i in range(mj_model.njnt):
+                if mj_model.jnt_type[i] == mujoco.mjtJoint.mjJNT_BALL:
+                    ball_joint_qpos_adr = mj_model.jnt_qposadr[i]
+                    needs_model_copy = True
+                    break
+
+    # Deep copy the model if we need to mutate stiffness/damping/qpos_spring,
+    # so the original model is never modified (thread-safe for simulate_batch).
+    if needs_model_copy:
+        mj_model = copy.deepcopy(mj_model)
+
+    if free_joint_qpos_adr is not None:
+        # Find the joint index again (safe since deepcopy preserves structure)
+        for i in range(mj_model.njnt):
+            if mj_model.jnt_type[i] == mujoco.mjtJoint.mjJNT_FREE:
+                jnt_name = mujoco.mj_id2name(mj_model, mujoco.mjtObj.mjOBJ_JOINT, i)
 
                 kp_rot = _P_ROT
                 if isinstance(control.kp, (int, float)):
@@ -90,10 +108,6 @@ def simulate(
                     cfg = motion[jnt_name]
                     if isinstance(cfg, FreeMotion) and cfg.translation == "physics":
                         physics_driven_translation = True
-
-                saved_stiffness = mj_model.jnt_stiffness.copy()
-                saved_damping = mj_model.dof_damping.copy()
-                saved_qpos_spring = mj_model.qpos_spring.copy()
 
                 mj_model.jnt_stiffness[i] = kp_rot
                 if isinstance(control.kv, (int, float)) and control.kv > 0:
@@ -107,13 +121,7 @@ def simulate(
 
                 break
 
-        # Ball joint: stiffness/damping already in MJCF, just track qpos_spring
-        if free_joint_qpos_adr is None:
-            for i in range(mj_model.njnt):
-                if mj_model.jnt_type[i] == mujoco.mjtJoint.mjJNT_BALL:
-                    ball_joint_qpos_adr = mj_model.jnt_qposadr[i]
-                    saved_qpos_spring = mj_model.qpos_spring.copy()
-                    break
+    mj_data = mujoco.MjData(mj_model)
 
     # Preallocate recording arrays
     q_rec = np.zeros((T, nq))
@@ -221,14 +229,6 @@ def simulate(
             bname = mujoco.mj_id2name(mj_model, mujoco.mjtObj.mjOBJ_BODY, bi)
             if bname is not None:
                 body_quat_dict[bname] = body_quat_rec[:, bi]
-
-    # Restore model state so it isn't mutated across calls
-    if saved_stiffness is not None:
-        mj_model.jnt_stiffness[:] = saved_stiffness
-    if saved_damping is not None:
-        mj_model.dof_damping[:] = saved_damping
-    if saved_qpos_spring is not None:
-        mj_model.qpos_spring[:] = saved_qpos_spring
 
     return Trajectory(
         time=time_rec,

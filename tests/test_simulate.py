@@ -80,3 +80,25 @@ def test_simulate_records_shapes():
     assert body_pos.shape == (T, model.mj_model.nbody, 3)
     assert body_quat.shape == (T, model.mj_model.nbody, 4)
     assert traj.contact_forces.shape == (T, model.mj_model.nbody, 6)
+
+
+def test_simulate_thread_safety():
+    """simulate_batch with workers should not mutate the original model."""
+    model = rm.Model(FREE_BODY_XML)
+    T = 50
+    nq = model.nq
+    q_ref = np.zeros((T, nq))
+    q_ref[:, 2] = 1.0
+    q_ref[:, 3] = 1.0
+
+    orig_stiffness = model.mj_model.jnt_stiffness.copy()
+    orig_damping = model.mj_model.dof_damping.copy()
+
+    motion = {"root": rm.FreeMotion(translation="physics")}
+    results = rm.simulate_batch(
+        model, [q_ref, q_ref], motion=motion, n_workers=2
+    )
+
+    assert len(results) == 2
+    np.testing.assert_array_equal(model.mj_model.jnt_stiffness, orig_stiffness)
+    np.testing.assert_array_equal(model.mj_model.dof_damping, orig_damping)
