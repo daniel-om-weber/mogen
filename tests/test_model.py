@@ -55,3 +55,22 @@ def test_ball_joint(ball_joint_xml):
     assert model.nq == 4
     assert model.nv == 3
     assert model.joint_type == {"j_ball": "ball"}
+
+
+def test_add_imu_sensors(pendulum_xml):
+    import mujoco
+
+    model = rm.Model(pendulum_xml)
+    model.add_imu_sensors(["link1", "link2"])
+
+    mj = model.mj_model
+    # Sensors should be findable
+    for body in ["link1", "link2"]:
+        acc_id = mujoco.mj_name2id(mj, mujoco.mjtObj.mjOBJ_SENSOR, f"acc_{body}")
+        gyr_id = mujoco.mj_name2id(mj, mujoco.mjtObj.mjOBJ_SENSOR, f"gyr_{body}")
+        assert acc_id >= 0
+        assert gyr_id >= 0
+
+    # Calling again should not duplicate
+    model.add_imu_sensors(["link1"])
+    assert model.mj_model.nsensor == 4  # 2 acc + 2 gyr

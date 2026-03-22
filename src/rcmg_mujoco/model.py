@@ -171,6 +171,38 @@ class Model:
         self._update_xml(tree)
         return self
 
+    def add_imu_sensors(self, bodies: list[str]) -> Model:
+        """Add accelerometer and gyroscope sensors for the given bodies.
+
+        Creates a site on each body and adds accelerometer/gyro sensor
+        elements following the naming convention acc_{body}, gyr_{body}
+        (matched by simulate() for native sensor readout).
+        """
+        tree = self._tree()
+        root = tree.getroot()
+        sensor_elem = root.find("sensor")
+        if sensor_elem is None:
+            sensor_elem = ET.SubElement(root, "sensor")
+        for body in bodies:
+            body_elem = self._find_body(root, body)
+            if body_elem is None:
+                raise ValueError(f"Body '{body}' not found in XML")
+            site_name = f"imu_site_{body}"
+            # Skip if site already exists
+            existing = [s for s in body_elem.iter("site") if s.get("name") == site_name]
+            if not existing:
+                ET.SubElement(body_elem, "site", name=site_name, pos="0 0 0")
+            acc_name = f"acc_{body}"
+            gyr_name = f"gyr_{body}"
+            # Skip if sensors already exist
+            existing_sensors = {s.get("name") for s in sensor_elem}
+            if acc_name not in existing_sensors:
+                ET.SubElement(sensor_elem, "accelerometer", name=acc_name, site=site_name)
+            if gyr_name not in existing_sensors:
+                ET.SubElement(sensor_elem, "gyro", name=gyr_name, site=site_name)
+        self._update_xml(tree)
+        return self
+
     @staticmethod
     def _find_body(root: ET.Element, name: str) -> ET.Element | None:
         for body in root.iter("body"):
