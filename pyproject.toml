@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68.0", "setuptools-scm"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rcmg_mujoco"
+version = "0.1.0"
+description = "Synthetic motion data generation with MuJoCo contact simulation"
+requires-python = ">=3.10"
+dependencies = [
+    "mujoco>=3.0",
+    "numpy",
+    "h5py",
+    "fire>=0.7.1",
+    "tqdm>=4.67.3",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

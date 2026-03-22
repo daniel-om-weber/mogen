@@ -1,0 +1,57 @@
+import pytest
+
+
+PENDULUM_XML = """
+<mujoco>
+  <option timestep="0.01"/>
+  <worldbody>
+    <body name="link1" pos="0 0 1">
+      <joint name="j1" type="hinge" axis="0 1 0"/>
+      <geom type="capsule" size="0.02" fromto="0 0 0 0 0 -0.5" mass="1"/>
+      <body name="link2" pos="0 0 -0.5">
+        <joint name="j2" type="hinge" axis="0 1 0"/>
+        <geom type="capsule" size="0.02" fromto="0 0 0 0 0 -0.5" mass="1"/>
+      </body>
+    </body>
+  </worldbody>
+</mujoco>
+"""
+
+FREE_BODY_XML = """
+<mujoco>
+  <option timestep="0.01" gravity="0 0 -9.81"/>
+  <worldbody>
+    <body name="box" pos="0 0 1">
+      <joint name="root" type="free"/>
+      <geom type="box" size="0.1 0.1 0.1" mass="1"/>
+    </body>
+  </worldbody>
+</mujoco>
+"""
+
+BALL_JOINT_XML = """
+<mujoco>
+  <option timestep="0.01"/>
+  <worldbody>
+    <body name="link1" pos="0 0 1">
+      <joint name="j_ball" type="ball"/>
+      <geom type="sphere" size="0.05" mass="1"/>
+    </body>
+  </worldbody>
+</mujoco>
+"""
+
+
+@pytest.fixture
+def pendulum_xml():
+    return PENDULUM_XML
+
+
+@pytest.fixture
+def free_body_xml():
+    return FREE_BODY_XML
+
+
+@pytest.fixture
+def ball_joint_xml():
+    return BALL_JOINT_XML
