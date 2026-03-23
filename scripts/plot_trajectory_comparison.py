@@ -29,7 +29,6 @@ from train_step1_mujoco import (
 from compare_same_qref import _run_ring_subprocess, _map_ring_bodies_to_mujoco
 
 GRAVITY = np.array([0.0, 0.0, 9.81])
-PHYSICS_DT = 0.001
 
 
 def main(
@@ -61,8 +60,10 @@ def main(
     axes_rng = np.random.default_rng(0)
     joint_axes = {s: _random_perpendicular_axes(axes_rng) for s in SEGMENTS}
 
+    dt_out = 1.0 / output_hz
+
     xml = build_chain_xml(
-        anchor_idx=0, dt=PHYSICS_DT, body_positions=body_positions,
+        anchor_idx=0, dt=dt_out, body_positions=body_positions,
         hinge_dampings=hinge_dampings, joint_axes=joint_axes, cor=False,
     )
     model = rm.Model(xml)
@@ -71,10 +72,9 @@ def main(
     seg_names = ["seg3", "seg4", "seg5"]
     axes_array = np.array([np.stack(joint_axes[s]) for s in seg_names])
 
-    dt_out = 1.0 / output_hz
     n_timesteps = int(duration * output_hz)
 
-    # Generate q_ref at physics rate
+    # Generate q_ref at output rate
     rng = np.random.default_rng(seed)
     child_rng = np.random.default_rng(rng.integers(0, 2**63))
 
@@ -95,8 +95,7 @@ def main(
             else:
                 motion[name] = rm.HingeMotion(vel_range=(0.1, 3.0))
 
-    duration_phys = n_timesteps * dt_out
-    q_ref = generate_q_ref(motion, joint_info, duration_phys, PHYSICS_DT, child_rng)
+    q_ref = generate_q_ref(motion, joint_info, duration, dt_out, child_rng)
 
     for ji in joint_info:
         if ji["name"].endswith("_res"):
@@ -105,25 +104,24 @@ def main(
             q_ref[:, adr] -= np.mean(q_ref[:, adr])
 
     sensors = rm.SensorConfig(imus=IMUS)
-    step = max(1, round(1.0 / (output_hz * PHYSICS_DT)))
 
     # 1. Reference (kinematic)
     print("Running kinematic (reference)...")
     control_kin = rm.ControlConfig(kinematic=True)
     traj_kin = simulate(model, q_ref, motion, sensors, control_kin)
-    ref_pos = traj_kin.body_pos_array[::step]
-    ref_quat = traj_kin.body_quat_array[::step]
+    ref_pos = traj_kin.body_pos_array
+    ref_quat = traj_kin.body_quat_array
 
     # 2. MuJoCo PD
     print("Running MuJoCo PD...")
     control_pd = rm.ControlConfig(kinematic=False)
     traj_pd = simulate(model, q_ref, motion, sensors, control_pd)
-    mj_pos = traj_pd.body_pos_array[::step]
-    mj_quat = traj_pd.body_quat_array[::step]
+    mj_pos = traj_pd.body_pos_array
+    mj_quat = traj_pd.body_quat_array
 
     # 3. Ring PD
     print("Running ring PD...")
-    q_ref_out = q_ref[::step]
+    q_ref_out = q_ref
     ring_pos, ring_rot, ring_names = _run_ring_subprocess(
         q_ref_out, dt_out, axes_array, ring_dir,
     )

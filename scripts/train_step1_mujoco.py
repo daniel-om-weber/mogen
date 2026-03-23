@@ -47,7 +47,6 @@ POS_BOUNDS = {
 }
 
 DEFAULT_HINGE_DAMPING = 3.0
-PHYSICS_DT = 0.001  # 1kHz internal physics for stability
 
 # PD gains for position actuators (from ring's finalize_fns.py)
 _P_ROT = 100.0   # rotational joints (hinge)
@@ -585,24 +584,20 @@ def _generate_one(
     if imu_motion_artifacts:
         imu_sd = _sample_imu_stiffness_damping(rng, prob_rigid, all_rigid_or_flex)
 
-    # Build model at fine physics dt with gravity (matches ring's dynamics)
-    xml = build_chain_xml(anchor_idx, PHYSICS_DT, body_positions, hinge_dampings, joint_axes, imu_stiffness_damping=imu_sd)
+    # Build model at output rate (implicitfast integrator handles stability)
+    xml = build_chain_xml(anchor_idx, dt, body_positions, hinge_dampings, joint_axes, imu_stiffness_damping=imu_sd)
     model = rm.Model(xml)
 
     # Motion config
     preset = motion_presets[config_name]
     motion = _build_motion_dict(preset, model)
 
-    # Generate reference trajectory at physics rate for PD stability
+    # Generate reference trajectory at output rate
     sensors = rm.SensorConfig(imus=IMUS)
-    # Always use dynamic mode: PD tracking produces physically plausible
-    # accelerations and enables native MuJoCo sensors. Kinematic mode
-    # (exact q_ref tracking) produces 3-6x too large accelerations because
-    # it skips the physical filtering from PD dynamics.
     control = rm.ControlConfig(kinematic=False)
     joint_info = _extract_joint_info(model.mj_model)
-    duration_phys = n_timesteps * dt
-    q_ref = generate_q_ref(motion, joint_info, duration_phys, PHYSICS_DT, rng)
+    duration = n_timesteps * dt
+    q_ref = generate_q_ref(motion, joint_info, duration, dt, rng)
 
     # Post-process residual trajectories: scale to ±7.5° and center
     for ji in joint_info:
@@ -611,21 +606,17 @@ def _generate_one(
             q_ref[:, adr] = q_ref[:, adr] * (np.deg2rad(7.5) / np.pi)
             q_ref[:, adr] -= np.mean(q_ref[:, adr])
 
-    # Forward simulation at physics rate
+    # Forward simulation
     traj = simulate(model, q_ref, motion, sensors, control)
 
-    # Downsample to output rate
-    step = max(1, round(dt / PHYSICS_DT))
-    body_quat_rec = traj.body_quat_array[::step]
-
-    # Downsample native MuJoCo sensor data to output rate
+    body_quat_rec = traj.body_quat_array
     mj_model = model.mj_model
     sensor_data = {}
     for bname in IMUS:
         if traj.imu and bname in traj.imu:
             sensor_data[bname] = {
-                "acc": traj.imu[bname]["acc"][::step],
-                "gyr": traj.imu[bname]["gyr"][::step],
+                "acc": traj.imu[bname]["acc"],
+                "gyr": traj.imu[bname]["gyr"],
             }
 
     # ── Build X dict ──
