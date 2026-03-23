@@ -17,6 +17,15 @@ import mujoco
 import numpy as np
 from tqdm import tqdm
 
+
+class _MjWarning(Exception):
+    """Raised from MuJoCo warning callback to abort unstable simulations."""
+    pass
+
+
+def _raise_on_warning(msg):
+    raise _MjWarning(msg)
+
 import rcmg_mujoco as rm
 from rcmg_mujoco.generator import _extract_joint_info
 from rcmg_mujoco.simulate import simulate
@@ -553,11 +562,13 @@ def _generate_one(
     imu_motion_artifacts=False,
     prob_rigid=0.5,
     all_rigid_or_flex=False,
+    substeps=1,
 ):
     """Generate a single training sequence and return (X, y) dicts."""
     rng = np.random.default_rng(seed)
 
     dt = 1.0 / hz
+    dt_phys = dt / substeps
 
     # Randomize body positions
     body_positions = {}
@@ -584,8 +595,8 @@ def _generate_one(
     if imu_motion_artifacts:
         imu_sd = _sample_imu_stiffness_damping(rng, prob_rigid, all_rigid_or_flex)
 
-    # Build model at output rate (implicitfast integrator handles stability)
-    xml = build_chain_xml(anchor_idx, dt, body_positions, hinge_dampings, joint_axes, imu_stiffness_damping=imu_sd)
+    # Build model (use smaller physics timestep when substeps > 1)
+    xml = build_chain_xml(anchor_idx, dt_phys, body_positions, hinge_dampings, joint_axes, imu_stiffness_damping=imu_sd)
     model = rm.Model(xml)
 
     # Motion config
@@ -594,7 +605,7 @@ def _generate_one(
 
     # Generate reference trajectory at output rate
     sensors = rm.SensorConfig(imus=IMUS)
-    control = rm.ControlConfig(kinematic=False)
+    control = rm.ControlConfig(kinematic=False, substeps=substeps)
     joint_info = _extract_joint_info(model.mj_model)
     duration = n_timesteps * dt
     q_ref = generate_q_ref(motion, joint_info, duration, dt, rng)
@@ -660,6 +671,21 @@ def _generate_one(
 # ── Worker for multiprocessing ───────────────────────────────────────────────
 
 
+_MAX_SUBSTEPS = 4
+
+
+def _generate_one_safe(motion_presets, **kwargs):
+    """Run _generate_one, retrying with more substeps on solver warnings."""
+    substeps = 1
+    while True:
+        try:
+            return _generate_one(motion_presets=motion_presets, substeps=substeps, **kwargs)
+        except _MjWarning:
+            substeps *= 2
+            if substeps > _MAX_SUBSTEPS:
+                raise
+
+
 def _worker(args):
     """Generate and save a single sequence. Top-level function for pickling."""
     (
@@ -667,13 +693,14 @@ def _worker(args):
         n_timesteps, randomize_positions, randomize_joint_params,
         imu_motion_artifacts, prob_rigid, all_rigid_or_flex, output_dir,
     ) = args
+    mujoco.set_mju_user_warning(_raise_on_warning)
     motion_presets = _make_motion_presets()
-    X, y = _generate_one(
+    X, y = _generate_one_safe(
+        motion_presets=motion_presets,
         anchor_idx=anchor_idx,
         config_name=config_name,
         hz=hz,
         seed=seq_seed,
-        motion_presets=motion_presets,
         n_timesteps=n_timesteps,
         randomize_positions=randomize_positions,
         randomize_joint_params=randomize_joint_params,
@@ -745,6 +772,8 @@ def main(
             str(output_dir),
         ))
 
+    mujoco.set_mju_user_warning(_raise_on_warning)
+
     if workers > 1:
         with multiprocessing.Pool(workers) as pool:
             list(tqdm(
@@ -759,12 +788,12 @@ def main(
                 i, anchor_idx, config_name, hz, seq_seed,
                 n_timesteps_, rp, rjp, ima, pr, arof, od,
             ) = job
-            X, y = _generate_one(
+            X, y = _generate_one_safe(
+                motion_presets=motion_presets,
                 anchor_idx=anchor_idx,
                 config_name=config_name,
                 hz=hz,
                 seed=seq_seed,
-                motion_presets=motion_presets,
                 n_timesteps=n_timesteps_,
                 randomize_positions=rp,
                 randomize_joint_params=rjp,
