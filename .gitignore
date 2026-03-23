@@ -6,6 +6,7 @@ build/
 .venv/
 *.so
 .eggs/
+.pytest_cache/
 
 # Data outputs
 ring_data/
@@ -13,7 +14,13 @@ mujoco_ref/
 comparison_results/
 MUJOCO_LOG.TXT
 
+# OS
+.DS_Store
+
 # IDE
 .idea/
 .vscode/
 *.swp
+
+# Claude Code
+.claude/

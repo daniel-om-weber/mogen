@@ -7,6 +7,19 @@ name = "rcmg_mujoco"
 version = "0.1.0"
 description = "Synthetic motion data generation with MuJoCo contact simulation"
 requires-python = ">=3.10"
+authors = [{name = "Daniel Oliver Martin Weber", email = "daniel.om.weber@gmail.com"}]
+license = {text = "Apache-2.0"}
+keywords = ["mujoco", "motion-generation", "physics-simulation", "synthetic-data", "robotics"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "License :: OSI Approved :: Apache Software License",
+    "Topic :: Scientific/Engineering :: Physics",
+]
 dependencies = [
     "mujoco>=3.0",
     "numpy",
@@ -19,10 +32,14 @@ dependencies = [
 test = ["pytest"]
 plot = ["matplotlib"]
 
+[project.urls]
+Repository = "https://github.com/daniel-om-weber/rcmg_mujoco"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/rcmg_mujoco"]
 
 [tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [dependency-groups]
 dev = [
