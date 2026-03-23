@@ -10,6 +10,7 @@ from rcmg_mujoco.trajectory import (
     _generate_quaternion_trajectory,
     _random_unit_quaternion,
     _slerp,
+    _slerp_batch,
     generate_q_ref,
 )
 from rcmg_mujoco.motion import HingeMotion, BallMotion, FreeMotion
@@ -273,3 +274,35 @@ def test_quaternion_trajectory_with_cdf():
     assert traj.shape == (500, 4)
     norms = np.linalg.norm(traj, axis=-1)
     np.testing.assert_allclose(norms, 1.0, atol=1e-6)
+
+
+# ── Batch SLERP tests ───────────────────────────────────────────────────────
+
+
+def test_slerp_batch_matches_slerp():
+    """Batch SLERP should match per-pair SLERP within floating-point tolerance."""
+    rng = np.random.default_rng(42)
+    N = 200
+    q0 = rng.standard_normal((N, 4))
+    q0 /= np.linalg.norm(q0, axis=-1, keepdims=True)
+    q1 = rng.standard_normal((N, 4))
+    q1 /= np.linalg.norm(q1, axis=-1, keepdims=True)
+    t = rng.uniform(0, 1, N)
+
+    batch_result = _slerp_batch(q0, q1, t)
+    for i in range(N):
+        pair_result = _slerp(q0[i], q1[i], np.array([t[i]]))[0]
+        np.testing.assert_allclose(batch_result[i], pair_result, atol=1e-12)
+
+
+def test_slerp_batch_unit_norm():
+    rng = np.random.default_rng(99)
+    N = 500
+    q0 = rng.standard_normal((N, 4))
+    q0 /= np.linalg.norm(q0, axis=-1, keepdims=True)
+    q1 = rng.standard_normal((N, 4))
+    q1 /= np.linalg.norm(q1, axis=-1, keepdims=True)
+    t = rng.uniform(0, 1, N)
+    result = _slerp_batch(q0, q1, t)
+    norms = np.linalg.norm(result, axis=-1)
+    np.testing.assert_allclose(norms, 1.0, atol=1e-10)

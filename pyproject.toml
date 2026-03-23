@@ -23,3 +23,8 @@ plot = ["matplotlib"]
 packages = ["src/rcmg_mujoco"]
 
 [tool.pytest.ini_options]
+
+[dependency-groups]
+dev = [
+    "line-profiler>=5.0.2",
+]
