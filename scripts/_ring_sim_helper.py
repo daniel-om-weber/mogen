@@ -14,6 +14,10 @@ import jax.numpy as jnp
 import numpy as np
 
 import ring
+from ring.algorithms.generator.motion_artifacts import (
+    inject_subsystems,
+    imu_reference_link_name,
+)
 from ring.algorithms.generator.pd_control import _unroll_dynamics_pd_control
 
 
@@ -65,18 +69,8 @@ def _mujoco_to_ring_qref(q_mj: np.ndarray) -> np.ndarray:
     return q_ring
 
 
-def main(input_path: str, output_path: str):
-    data = np.load(input_path, allow_pickle=True)
-    q_ref_mj = data["q_ref"]
-    dt = float(data["dt"])
-
-    # Build ring system
-    xml = CHAIN_XML.format(dt=dt)
-    ring_sys = ring.System.create(xml)
-
-    # Override rr_imp joint axes to match mujoco's axes.
-    joint_axes = data["joint_axes"]  # shape (3, 2, 3): 3 segments, (pri, res), xyz
-    rr_segments = ["seg3", "seg4", "seg5"]
+def _set_rr_imp_axes(ring_sys, joint_axes, rr_segments):
+    """Override rr_imp joint axes to match mujoco's axes."""
     jp = ring_sys.links.joint_params
     rr_axes = jp["rr_imp"]["joint_axes"]
     rr_res = jp["rr_imp"]["residual"]
@@ -85,9 +79,22 @@ def main(input_path: str, output_path: str):
         rr_axes = rr_axes.at[link_idx].set(jnp.array(joint_axes[i, 0]))
         rr_res = rr_res.at[link_idx].set(jnp.array(joint_axes[i, 1]))
     new_jp = {**jp, "rr_imp": {"joint_axes": rr_axes, "residual": rr_res}}
-    ring_sys = ring_sys.replace(
+    return ring_sys.replace(
         links=ring_sys.links.replace(joint_params=new_jp)
     )
+
+
+def main(input_path: str, output_path: str):
+    data = np.load(input_path, allow_pickle=True)
+    q_ref_mj = data["q_ref"]
+    dt = float(data["dt"])
+    joint_axes = data["joint_axes"]  # shape (3, 2, 3): 3 segments, (pri, res), xyz
+    rr_segments = ["seg3", "seg4", "seg5"]
+
+    # Build ring system
+    xml = CHAIN_XML.format(dt=dt)
+    ring_sys = ring.System.create(xml)
+    ring_sys = _set_rr_imp_axes(ring_sys, joint_axes, rr_segments)
 
     # Convert q_ref to ring format
     q_ref_ring = jnp.array(_mujoco_to_ring_qref(q_ref_mj))
@@ -102,8 +109,46 @@ def main(input_path: str, output_path: str):
         [P_hinge] * 2                  # seg5 rr_imp
     )
 
+    # Handle motion artifacts
+    sys_q_ref = None
+    if "imu_sd" in data:
+        imu_sd = data["imu_sd"]  # shape (n_imus, 4): rot_stif, rot_damp, pos_stif, pos_damp
+        imu_names = ring_sys.findall_imus()
+
+        # Save original system for PD controller, minus frozen IMU bodies.
+        # The frozen joints have 0 qpos DOFs, but after injection the same
+        # body names get p3d joints (3 DOFs) — causing a shape mismatch in
+        # _initial_q_is_q_ref. Deleting them makes the PD controller ignore
+        # artifact joints entirely (driven by spring-damper only).
+        sys_q_ref = ring_sys.delete_system(list(imu_names))
+
+        # Inject spherical + p3d joints on IMU bodies
+        ring_sys = inject_subsystems(ring_sys, pos_min_max=0.0, disable_warning=True)
+
+        # Re-set rr_imp axes (zeroed by inject_subsystems)
+        ring_sys = _set_rr_imp_axes(ring_sys, joint_axes, rr_segments)
+
+        # Set per-IMU stiffness/damping
+        idx_map = ring_sys.idx_map("d")
+        stiffness = ring_sys.link_spring_stiffness
+        damping = ring_sys.link_damping
+        for i, imu in enumerate(imu_names):
+            rot_stif, rot_damp, pos_stif, pos_damp = imu_sd[i]
+            # _imu body: spherical joint (rotation)
+            ref_slice = idx_map[imu_reference_link_name(imu)]
+            stiffness = stiffness.at[ref_slice].set(jnp.ones(3) * rot_stif)
+            damping = damping.at[ref_slice].set(jnp.ones(3) * rot_damp)
+            # imu body: p3d joint (translation)
+            imu_slice = idx_map[imu]
+            stiffness = stiffness.at[imu_slice].set(jnp.ones(3) * pos_stif)
+            damping = damping.at[imu_slice].set(jnp.ones(3) * pos_damp)
+        ring_sys = ring_sys.replace(
+            link_spring_stiffness=stiffness, link_damping=damping,
+        )
+        print(f"Artifacts enabled: {len(imu_names)} IMUs, system nq={ring_sys.q_size()}")
+
     # Run PD-controlled simulation
-    states = _unroll_dynamics_pd_control(ring_sys, q_ref_ring, P)
+    states = _unroll_dynamics_pd_control(ring_sys, q_ref_ring, P, sys_q_ref=sys_q_ref)
 
     # Extract body transforms: (T, nlinks, 3) and (T, nlinks, 4)
     body_pos = np.array(states.x.pos)

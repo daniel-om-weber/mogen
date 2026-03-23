@@ -30,6 +30,7 @@ from train_step1_mujoco import (
     CHAIN_OFFSET,
     DEFAULT_HINGE_DAMPING,
     _random_perpendicular_axes,
+    _sample_imu_stiffness_damping,
     build_chain_xml,
 )
 
@@ -65,7 +66,7 @@ def _run_mujoco(model, q_ref, output_hz):
     return body_pos, body_quat
 
 
-def _run_ring_subprocess(q_ref_mj, dt, joint_axes, ring_dir):
+def _run_ring_subprocess(q_ref_mj, dt, joint_axes, ring_dir, imu_sd=None):
     """Run ring simulation via subprocess, return body transforms."""
     helper = Path(__file__).parent / "_ring_sim_helper.py"
 
@@ -73,7 +74,10 @@ def _run_ring_subprocess(q_ref_mj, dt, joint_axes, ring_dir):
         input_path = Path(tmpdir) / "input.npz"
         output_path = Path(tmpdir) / "output.npz"
 
-        np.savez(input_path, q_ref=q_ref_mj, dt=dt, joint_axes=joint_axes)
+        save_kw = dict(q_ref=q_ref_mj, dt=dt, joint_axes=joint_axes)
+        if imu_sd is not None:
+            save_kw["imu_sd"] = imu_sd
+        np.savez(input_path, **save_kw)
 
         result = subprocess.run(
             ["uv", "run", "python", str(helper), str(input_path), str(output_path)],
@@ -161,6 +165,8 @@ def main(
     ring_dir: str = "~/Development/ring",
     output_hz: float = 100.0,
     duration: float = 10.0,
+    artifacts: bool = False,
+    prob_rigid: float = 0.0,
 ):
     """Compare ring and mogen simulations with the same q_ref.
 
@@ -170,6 +176,8 @@ def main(
         ring_dir: Path to ring project directory.
         output_hz: Output sampling rate (Hz).
         duration: Duration per sequence (seconds).
+        artifacts: Enable IMU motion artifacts (spring-damper joints on IMUs).
+        prob_rigid: Probability each IMU is rigidly attached (0.0 = all flexible).
     """
     ring_dir = Path(ring_dir).expanduser()
     if not ring_dir.exists():
@@ -183,13 +191,34 @@ def main(
     axes_rng = np.random.default_rng(0)  # deterministic axes
     joint_axes = {s: _random_perpendicular_axes(axes_rng) for s in SEGMENTS}
 
+    # Sample IMU stiffness/damping for motion artifacts
+    imu_sd = None
+    imu_sd_array = None
+    if artifacts:
+        sd_rng = np.random.default_rng(seed + 1000)
+        imu_sd = _sample_imu_stiffness_damping(sd_rng, prob_rigid, all_rigid_or_flex=True)
+        imu_sd_array = np.array([imu_sd[imu] for imu in IMUS])
+
     # Build model WITHOUT cor for simpler comparison
     xml = build_chain_xml(
         anchor_idx=0, dt=PHYSICS_DT, body_positions=body_positions,
         hinge_dampings=hinge_dampings, joint_axes=joint_axes, cor=False,
+        imu_stiffness_damping=imu_sd,
     )
     model = rm.Model(xml)
     joint_info = _extract_joint_info(model.mj_model)
+
+    # When artifacts are enabled, identify original (non-artifact) qpos columns
+    # so we can strip artifact DOFs before sending q_ref to ring.
+    original_qpos_cols = None
+    if artifacts:
+        artifact_prefixes = tuple(f"{imu}_" for imu in IMUS)
+        original_qpos_cols = np.array([
+            idx
+            for ji in joint_info
+            if not ji["name"].startswith(artifact_prefixes)
+            for idx in range(ji["qpos_adr"], ji["qpos_adr"] + ji["qpos_width"])
+        ])
 
     # Prepare joint axes array for ring helper (3 segments × (pri, res) × 3)
     seg_names = ["seg3", "seg4", "seg5"]
@@ -202,6 +231,11 @@ def main(
 
     print(f"Comparing {n} sequences (seed={seed}, {duration}s @ {output_hz}Hz)")
     print(f"Physics dt={PHYSICS_DT}, output dt={dt_out}")
+    if artifacts:
+        print(f"Motion artifacts ENABLED (prob_rigid={prob_rigid})")
+        for imu in IMUS:
+            rs, rd, ps, pd = imu_sd[imu]
+            print(f"  {imu}: rot_stif={rs:.2f} rot_damp={rd:.2f} pos_stif={ps:.2f} pos_damp={pd:.2f}")
     print(f"Model nq={model.nq}, nv={model.nv}, joints: {list(model.joint_type.keys())}")
     print()
 
@@ -210,9 +244,12 @@ def main(
     for i in range(n):
         child_rng = np.random.default_rng(rng.integers(0, 2**63))
 
-        # Build motion config
+        # Build motion config (skip artifact joints — they stay at equilibrium)
+        artifact_prefixes = tuple(f"{imu}_" for imu in IMUS) if artifacts else ()
         motion = {}
         for name, typ in model.joint_type.items():
+            if name.startswith(artifact_prefixes):
+                continue
             if typ == "ball":
                 motion[name] = rm.BallMotion(
                     ang_vel_range=(0.1, 3.0), keyframe_interval=(0.05, 0.3),
@@ -243,12 +280,13 @@ def main(
         mj_pos, mj_quat = _run_mujoco(model, q_ref, output_hz)
 
         # Ring simulation (via subprocess)
-        # Downsample q_ref to output rate for ring (ring uses output dt directly)
+        # Strip artifact DOFs if present, then downsample to output rate
+        q_ref_ring = q_ref[:, original_qpos_cols] if original_qpos_cols is not None else q_ref
         step = max(1, round(dt_out / PHYSICS_DT))
-        q_ref_out = q_ref[::step]
+        q_ref_out = q_ref_ring[::step]
 
         ring_pos, ring_rot, ring_names = _run_ring_subprocess(
-            q_ref_out, dt_out, axes_array, ring_dir
+            q_ref_out, dt_out, axes_array, ring_dir, imu_sd=imu_sd_array,
         )
 
         # Map bodies and compare
