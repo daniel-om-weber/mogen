@@ -1,6 +1,6 @@
-from rcmg_mujoco.generator import Generator
-from rcmg_mujoco.model import Model
-from rcmg_mujoco.motion import (
+from mogen.generator import Generator
+from mogen.model import Model
+from mogen.motion import (
     BallMotion,
     FreeMotion,
     HingeMotion,
@@ -8,9 +8,9 @@ from rcmg_mujoco.motion import (
     group_motion,
     uniform_motion,
 )
-from rcmg_mujoco.simulate import simulate, simulate_batch
-from rcmg_mujoco.types import ControlConfig, Dataset, SensorConfig, Trajectory
-from rcmg_mujoco.visualize import playback
+from mogen.simulate import simulate, simulate_batch
+from mogen.types import ControlConfig, Dataset, SensorConfig, Trajectory
+from mogen.visualize import playback
 
 __all__ = [
     "Model",

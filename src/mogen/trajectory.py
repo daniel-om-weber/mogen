@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from rcmg_mujoco.motion import BallMotion, FreeMotion, HingeMotion, MotionConfig
+from mogen.motion import BallMotion, FreeMotion, HingeMotion, MotionConfig
 
 _PI = math.pi
 _TWO_PI = 2.0 * _PI

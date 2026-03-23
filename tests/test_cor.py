@@ -11,9 +11,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from train_step1_mujoco import build_chain_xml  # noqa: E402
 
-import rcmg_mujoco as rm  # noqa: E402
-from rcmg_mujoco.generator import _extract_joint_info  # noqa: E402
-from rcmg_mujoco.trajectory import generate_q_ref  # noqa: E402
+import mogen as rm  # noqa: E402
+from mogen.generator import _extract_joint_info  # noqa: E402
+from mogen.trajectory import generate_q_ref  # noqa: E402
 
 
 def test_cor_produces_10_qpos():

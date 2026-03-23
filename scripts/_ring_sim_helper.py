@@ -1,7 +1,7 @@
 """Ring simulation helper — runs in ring's virtualenv.
 
 Called by compare_same_qref.py via subprocess. Takes a q_ref trajectory
-(in rcmg_mujoco format) and runs ring's PD-controlled simulation.
+(in mogen format) and runs ring's PD-controlled simulation.
 
 Usage (from ring project dir):
     uv run python /path/to/_ring_sim_helper.py <input.npz> <output.npz>
@@ -17,7 +17,7 @@ import ring
 from ring.algorithms.generator.pd_control import _unroll_dynamics_pd_control
 
 
-# Ring XML for 4-segment chain (matches rcmg_mujoco's default geometry).
+# Ring XML for 4-segment chain (matches mogen's default geometry).
 # Uses joint="free" (not cor) for simplicity. Segments use rr_imp joints.
 CHAIN_XML = """\
 <x_xy model="comparison">

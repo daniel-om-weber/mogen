@@ -1,6 +1,6 @@
 import numpy as np
 
-from rcmg_mujoco.trajectory import (
+from mogen.trajectory import (
     _biject_alpha,
     _cdf_cos_interpolate,
     _cos_interpolate,
@@ -13,8 +13,8 @@ from rcmg_mujoco.trajectory import (
     _slerp_batch,
     generate_q_ref,
 )
-from rcmg_mujoco.motion import HingeMotion, BallMotion, FreeMotion
-from rcmg_mujoco.model import Model
+from mogen.motion import HingeMotion, BallMotion, FreeMotion
+from mogen.model import Model
 from conftest import PENDULUM_XML, FREE_BODY_XML, BALL_JOINT_XML
 
 

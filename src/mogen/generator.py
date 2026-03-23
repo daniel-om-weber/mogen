@@ -6,11 +6,11 @@ from typing import Iterator
 import mujoco
 import numpy as np
 
-from rcmg_mujoco.model import Model
-from rcmg_mujoco.motion import MotionConfig
-from rcmg_mujoco.simulate import simulate
-from rcmg_mujoco.trajectory import generate_q_ref
-from rcmg_mujoco.types import ControlConfig, Dataset, SensorConfig, Trajectory
+from mogen.model import Model
+from mogen.motion import MotionConfig
+from mogen.simulate import simulate
+from mogen.trajectory import generate_q_ref
+from mogen.types import ControlConfig, Dataset, SensorConfig, Trajectory
 
 
 class Generator:

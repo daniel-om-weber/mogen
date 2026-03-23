@@ -7,8 +7,8 @@ import mujoco
 import mujoco.viewer
 
 if TYPE_CHECKING:
-    from rcmg_mujoco.model import Model
-    from rcmg_mujoco.types import Trajectory
+    from mogen.model import Model
+    from mogen.types import Trajectory
 
 
 def playback(model: Model, trajectory: Trajectory, speed: float = 1.0) -> None:

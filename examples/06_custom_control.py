@@ -12,7 +12,7 @@ acting on the joints, making the effect of gain tuning clearly visible.
 
 # %%
 import numpy as np
-import rcmg_mujoco as rm
+import mogen as rm
 
 # Zero gravity — PD is the only force, so gain effects are isolated
 PENDULUM_XML = """

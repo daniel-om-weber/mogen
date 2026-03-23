@@ -1,6 +1,6 @@
 import numpy as np
 
-import rcmg_mujoco as rm
+import mogen as rm
 
 
 PENDULUM_WITH_FOOT_XML = """

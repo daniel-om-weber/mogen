@@ -1,4 +1,4 @@
-"""Compare ring and rcmg_mujoco using the exact same reference trajectory.
+"""Compare ring and mogen using the exact same reference trajectory.
 
 Generates q_ref once, runs both simulators, compares body transforms and
 IMU sensor outputs sample-by-sample. Uses subprocess to call ring in its
@@ -19,11 +19,11 @@ import numpy as np
 # Add scripts dir to path for importing train_step1_mujoco
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import rcmg_mujoco as rm
-from rcmg_mujoco.generator import _extract_joint_info
+import mogen as rm
+from mogen.generator import _extract_joint_info
 from sensors import compute_sensors
-from rcmg_mujoco.simulate import simulate
-from rcmg_mujoco.trajectory import generate_q_ref
+from mogen.simulate import simulate
+from mogen.trajectory import generate_q_ref
 from train_step1_mujoco import (
     SEGMENTS,
     IMUS,
@@ -162,7 +162,7 @@ def main(
     output_hz: float = 100.0,
     duration: float = 10.0,
 ):
-    """Compare ring and rcmg_mujoco simulations with the same q_ref.
+    """Compare ring and mogen simulations with the same q_ref.
 
     Args:
         n: Number of sequences to compare.

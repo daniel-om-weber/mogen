@@ -8,7 +8,7 @@ Shows how to configure motion on a per-joint basis using `HingeMotion`,
 """
 
 # %%
-import rcmg_mujoco as rm
+import mogen as rm
 
 # A model with mixed joint types: free root, ball shoulder, hinge elbow.
 # Joint names use a prefix so we can demonstrate fnmatch patterns later.

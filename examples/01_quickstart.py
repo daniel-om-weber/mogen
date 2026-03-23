@@ -7,7 +7,7 @@ trajectories, and inspect the results.
 """
 
 # %%
-import rcmg_mujoco as rm
+import mogen as rm
 
 # Define a simple double pendulum in MJCF XML
 PENDULUM_XML = """

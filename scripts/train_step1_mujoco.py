@@ -1,4 +1,4 @@
-"""Generate training data for a 4-segment chain using rcmg_mujoco.
+"""Generate training data for a 4-segment chain using mogen.
 
 Equivalent to:
   python train_step1_generateData_v2.py 65536 ring_data --mot-art --dof-configuration "['111']"
@@ -26,10 +26,10 @@ class _MjWarning(Exception):
 def _raise_on_warning(msg):
     raise _MjWarning(msg)
 
-import rcmg_mujoco as rm
-from rcmg_mujoco.generator import _extract_joint_info
-from rcmg_mujoco.simulate import simulate
-from rcmg_mujoco.trajectory import generate_q_ref
+import mogen as rm
+from mogen.generator import _extract_joint_info
+from mogen.simulate import simulate
+from mogen.trajectory import generate_q_ref
 
 # ── Constants ────────────────────────────────────────────────────────────────
 
@@ -111,7 +111,7 @@ def _random_perpendicular_axes(rng):
 
 
 def _make_motion_presets():
-    """Map ring's 4 registered MotionConfig presets to rcmg_mujoco types."""
+    """Map ring's 4 registered MotionConfig presets to mogen types."""
     import math
 
     PI = math.pi
@@ -728,7 +728,7 @@ def main(
     prob_rigid: float = 0.5,
     all_rigid_or_flex: bool = False,
 ):
-    """Generate training data using rcmg_mujoco.
+    """Generate training data using mogen.
 
     Args:
         size: Number of sequences to generate.

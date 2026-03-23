@@ -10,8 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from line_profiler import LineProfiler
 
 from train_step1_mujoco import _generate_one, _make_motion_presets, build_chain_xml
-from rcmg_mujoco.simulate import simulate
-from rcmg_mujoco.trajectory import generate_q_ref
+from mogen.simulate import simulate
+from mogen.trajectory import generate_q_ref
 
 profiler = LineProfiler()
 profiler.add_function(_generate_one)

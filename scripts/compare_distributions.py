@@ -1,4 +1,4 @@
-"""Compare distributions of generated data between ring and rcmg_mujoco.
+"""Compare distributions of generated data between ring and mogen.
 
 Usage:
   python scripts/compare_distributions.py <ring_dir> <mujoco_dir> [--n_max 256]
@@ -128,7 +128,7 @@ def _compare_arrays(name, arr_a, arr_b, components):
 
 
 def main(ring_dir: str, mujoco_dir: str, n_max: int = None):
-    """Compare distributions of ring vs rcmg_mujoco generated data."""
+    """Compare distributions of ring vs mogen generated data."""
     print(f"Loading ring data from {ring_dir}...")
     ring_seqs = _load_sequences(ring_dir, n_max)
     print(f"Loading mujoco data from {mujoco_dir}...")

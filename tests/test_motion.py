@@ -1,6 +1,6 @@
 import pytest
 
-import rcmg_mujoco as rm
+import mogen as rm
 
 
 def test_hinge_motion_defaults():

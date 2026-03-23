@@ -17,11 +17,11 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import rcmg_mujoco as rm
-from rcmg_mujoco.generator import _extract_joint_info
+import mogen as rm
+from mogen.generator import _extract_joint_info
 from sensors import compute_sensors
-from rcmg_mujoco.simulate import simulate
-from rcmg_mujoco.trajectory import generate_q_ref
+from mogen.simulate import simulate
+from mogen.trajectory import generate_q_ref
 from train_step1_mujoco import (
     SEGMENTS, IMUS, CHAIN_OFFSET, DEFAULT_HINGE_DAMPING,
     _random_perpendicular_axes, build_chain_xml,

@@ -7,11 +7,11 @@ from typing import TYPE_CHECKING
 import mujoco
 import numpy as np
 
-from rcmg_mujoco.motion import FreeMotion, MotionConfig
-from rcmg_mujoco.types import ControlConfig, SensorConfig, Trajectory
+from mogen.motion import FreeMotion, MotionConfig
+from mogen.types import ControlConfig, SensorConfig, Trajectory
 
 if TYPE_CHECKING:
-    from rcmg_mujoco.model import Model
+    from mogen.model import Model
 
 
 # Default PD gains for free joints (used when ControlConfig values are default)

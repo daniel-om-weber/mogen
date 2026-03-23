@@ -1,10 +1,10 @@
-"""Compare sensor math between ring and rcmg_mujoco.
+"""Compare sensor math between ring and mogen.
 
 Feeds identical body_pos + body_quat arrays into both pipelines
 and verifies outputs match numerically.
 
 Usage (from repo root):
-    uv run python rcmg_mujoco/scripts/compare_sensors.py
+    uv run python mogen/scripts/compare_sensors.py
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-# Ensure rcmg_mujoco is importable
+# Ensure mogen is importable
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import numpy as np
@@ -46,12 +46,12 @@ def _run_ring_gyr(quat: np.ndarray, dt: float):
 
 
 def _run_mujoco_acc(pos: np.ndarray, quat: np.ndarray, gravity: np.ndarray, dt: float, n: int = 1):
-    """Call rcmg_mujoco's _accelerometer."""
+    """Call mogen's _accelerometer."""
     return _accelerometer(pos.astype(np.float64), quat.astype(np.float64), gravity.astype(np.float64), dt, n)
 
 
 def _run_mujoco_gyr(quat: np.ndarray, dt: float):
-    """Call rcmg_mujoco's _gyroscope."""
+    """Call mogen's _gyroscope."""
     return _gyroscope(quat.astype(np.float64), dt)
 
 
@@ -283,7 +283,7 @@ def main():
     jax.config.update("jax_enable_x64", True)
 
     print("=" * 60)
-    print("Sensor Math Comparison: ring vs rcmg_mujoco")
+    print("Sensor Math Comparison: ring vs mogen")
     print("=" * 60)
 
     test_static_identity()

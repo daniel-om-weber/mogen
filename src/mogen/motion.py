@@ -6,7 +6,7 @@ from fnmatch import fnmatch
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from rcmg_mujoco.model import Model
+    from mogen.model import Model
 
 _TWO_PI = 2 * math.pi
 

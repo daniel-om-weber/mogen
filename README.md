@@ -1,13 +1,13 @@
-## rcmg_mujoco
+## mogen
 
 [![License: Apache
 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Python
-Versions](https://img.shields.io/pypi/pyversions/rcmg_mujoco.png)](https://pypi.org/project/rcmg_mujoco/)
+Versions](https://img.shields.io/pypi/pyversions/mogen.png)](https://pypi.org/project/mogen/)
 
 > Synthetic motion data generation with MuJoCo contact simulation.
 
-`rcmg_mujoco` generates randomised reference trajectories for articulated
+`mogen` generates randomised reference trajectories for articulated
 bodies and tracks them with PD-controlled MuJoCo simulations, producing
 physically plausible motion datasets with full contact and sensor support.
 
@@ -35,21 +35,21 @@ physically plausible motion datasets with full contact and sensor support.
 Install the latest stable version:
 
 ```bash
-pip install rcmg_mujoco
+pip install mogen
 ```
 
 For development:
 
 ```bash
-git clone https://github.com/daniel-om-weber/rcmg_mujoco
-cd rcmg_mujoco
+git clone https://github.com/daniel-om-weber/mogen
+cd mogen
 uv sync --extra test
 ```
 
 ## Quick Start
 
 ```python
-import rcmg_mujoco as rm
+import mogen as rm
 
 PENDULUM_XML = """
 <mujoco>
@@ -87,14 +87,14 @@ for guidelines.
 
 ## Citation
 
-If you use rcmg_mujoco in your research, please cite:
+If you use mogen in your research, please cite:
 
 ```text
-@Misc{rcmg_mujoco,
+@Misc{mogen,
   author = {Daniel O.M. Weber},
-  title = {rcmg_mujoco -- Synthetic motion data generation with MuJoCo contact simulation},
+  title = {mogen -- Synthetic motion data generation with MuJoCo contact simulation},
   howpublished = {Github},
   year = {2025},
-  url = {https://github.com/daniel-om-weber/rcmg_mujoco}
+  url = {https://github.com/daniel-om-weber/mogen}
 }
 ```

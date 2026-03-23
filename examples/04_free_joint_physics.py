@@ -11,7 +11,7 @@ Both modes use PD tracking for orientation.
 
 # %%
 import numpy as np
-import rcmg_mujoco as rm
+import mogen as rm
 
 FREE_BOX_XML = """
 <mujoco>

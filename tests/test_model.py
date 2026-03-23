@@ -1,4 +1,4 @@
-import rcmg_mujoco as rm
+import mogen as rm
 
 
 def test_model_from_xml(pendulum_xml):

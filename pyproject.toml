@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "rcmg_mujoco"
+name = "mogen"
 version = "0.1.0"
 description = "Synthetic motion data generation with MuJoCo contact simulation"
 requires-python = ">=3.10"
@@ -33,10 +33,10 @@ test = ["pytest"]
 plot = ["matplotlib"]
 
 [project.urls]
-Repository = "https://github.com/daniel-om-weber/rcmg_mujoco"
+Repository = "https://github.com/daniel-om-weber/mogen"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/rcmg_mujoco"]
+packages = ["src/mogen"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

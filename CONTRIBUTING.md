@@ -9,7 +9,7 @@ uv sync --extra test
 
 ## Development workflow
 
-Edit `.py` files in `src/rcmg_mujoco/` directly. Run tests with:
+Edit `.py` files in `src/mogen/` directly. Run tests with:
 ```
 uv run pytest
 ```
