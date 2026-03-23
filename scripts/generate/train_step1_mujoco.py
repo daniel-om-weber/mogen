@@ -6,6 +6,7 @@ Equivalent to:
 Usage:
   python train_step1_mujoco.py 65536 ring_data
   python train_step1_mujoco.py 64 test_output --seed 1
+  python train_step1_mujoco.py 64 test_output --format pkl   # legacy pickle output
 """
 
 import multiprocessing
@@ -622,50 +623,34 @@ def _generate_one(
 
     body_quat_rec = traj.body_quat_array
     mj_model = model.mj_model
-    sensor_data = {}
-    for bname in IMUS:
-        if traj.imu and bname in traj.imu:
-            sensor_data[bname] = {
-                "acc": traj.imu[bname]["acc"],
-                "gyr": traj.imu[bname]["gyr"],
-            }
 
-    # ── Build X dict ──
-    X = {"dt": np.float32(dt)}
+    # ── Build per-segment SegmentData ──
+    from mogen import SegmentData
 
-    # IMU data per sensor body
-    for bname in IMUS:
-        if bname in sensor_data:
-            X[bname] = {
-                "acc": sensor_data[bname]["acc"].astype(np.float32),
-                "gyr": sensor_data[bname]["gyr"].astype(np.float32),
-            }
+    seg_data = {}
+    for i, seg in enumerate(SEGMENTS):
+        imu = IMUS[i]
+        acc = traj.imu[imu]["acc"].astype(np.float32) if traj.imu and imu in traj.imu else np.zeros((n_timesteps, 3), dtype=np.float32)
+        gyr = traj.imu[imu]["gyr"].astype(np.float32) if traj.imu and imu in traj.imu else np.zeros((n_timesteps, 3), dtype=np.float32)
 
-    # Segment metadata (exclude template root seg2, matching ring's finalize_fn)
-    for i, seg in enumerate(SEGMENTS[1:], start=1):
-        # parent_changed: True when this segment's parent in the re-rooted tree
-        # differs from its parent in the original tree (seg2 as root)
-        parent_changed = anchor_idx >= i
-        pri_axis, res_axis = joint_axes[seg]
-        X[seg] = {
-            "dof": 1,
-            "joint_params": {
-                "joint_axes": pri_axis.astype(np.float32),
-                "residual": res_axis.astype(np.float32),
-            },
-            "parent_changed": np.array(parent_changed),
-        }
-
-    # ── Build y dict (inverted quaternions for all segments) ──
-    y = {}
-    for seg in SEGMENTS:
+        # Body quaternion (inverted = conjugate for world-to-body)
         bid = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_BODY, seg)
         quat = body_quat_rec[:, bid].copy()
-        # Invert quaternion (conjugate): world-to-body rotation
         quat[:, 1:] *= -1
-        y[seg] = quat.astype(np.float32)
 
-    return X, y
+        dof = None
+        ja = None
+        if i > 0:  # non-root segments (seg3, seg4, seg5)
+            pri_axis, _res_axis = joint_axes[seg]
+            dof = 1
+            ja = pri_axis.astype(np.float32)
+
+        seg_data[seg] = SegmentData(
+            acc=acc, gyr=gyr, q=quat.astype(np.float32),
+            dof=dof, joint_axes=ja,
+        )
+
+    return np.float32(dt), seg_data
 
 
 # ── Worker for multiprocessing ───────────────────────────────────────────────
@@ -686,16 +671,44 @@ def _generate_one_safe(motion_presets, **kwargs):
                 raise
 
 
+def _save_sample(i, dt, seg_data, output_dir, fmt):
+    """Save a sample in the requested format."""
+    from mogen import save_sample_h5
+
+    if fmt == "h5":
+        save_sample_h5(Path(output_dir) / f"seq{i}.h5", dt, seg_data)
+    else:
+        X, y = _seg_data_to_pickle(dt, seg_data)
+        with open(Path(output_dir) / f"seq{i}.pkl", "wb") as f:
+            pickle.dump((X, y), f)
+
+
+def _seg_data_to_pickle(dt, seg_data):
+    """Convert SegmentData dict back to the legacy (X, y) pickle format."""
+    X = {"dt": dt}
+    y = {}
+    for seg, data in seg_data.items():
+        imu = seg.replace("seg", "imu")
+        X[imu] = {"acc": data.acc, "gyr": data.gyr}
+        y[seg] = data.q
+        if data.dof is not None:
+            X[seg] = {
+                "dof": data.dof,
+                "joint_params": {"joint_axes": data.joint_axes},
+            }
+    return X, y
+
+
 def _worker(args):
     """Generate and save a single sequence. Top-level function for pickling."""
     (
         i, anchor_idx, config_name, hz, seq_seed,
         n_timesteps, randomize_positions, randomize_joint_params,
-        imu_motion_artifacts, prob_rigid, all_rigid_or_flex, output_dir,
+        imu_motion_artifacts, prob_rigid, all_rigid_or_flex, output_dir, fmt,
     ) = args
     mujoco.set_mju_user_warning(_raise_on_warning)
     motion_presets = _make_motion_presets()
-    X, y = _generate_one_safe(
+    dt, seg_data = _generate_one_safe(
         motion_presets=motion_presets,
         anchor_idx=anchor_idx,
         config_name=config_name,
@@ -708,8 +721,7 @@ def _worker(args):
         prob_rigid=prob_rigid,
         all_rigid_or_flex=all_rigid_or_flex,
     )
-    with open(Path(output_dir) / f"seq{i}.pkl", "wb") as f:
-        pickle.dump((X, y), f)
+    _save_sample(i, dt, seg_data, output_dir, fmt)
 
 
 # ── Main ─────────────────────────────────────────────────────────────────────
@@ -727,12 +739,13 @@ def main(
     imu_motion_artifacts: bool = False,
     prob_rigid: float = 0.5,
     all_rigid_or_flex: bool = False,
+    format: str = "h5",
 ):
     """Generate training data using mogen.
 
     Args:
         size: Number of sequences to generate.
-        output_path: Folder to save pickle files (seq0.pkl, seq1.pkl, ...).
+        output_path: Folder to save files (seq0.h5, seq1.h5, ...).
         seed: Random seed.
         sampling_rates: List of Hz values to randomly sample from.
         T: Maximum trial length in seconds.
@@ -746,7 +759,12 @@ def main(
             springs instead of flexible ones. Default 0.5.
         all_rigid_or_flex: If True, all IMUs in a sequence share the same
             rigid/flex decision.
+        format: Output format — "h5" (default, ring-compatible HDF5) or "pkl"
+            (legacy pickle).
     """
+    if format not in ("h5", "pkl"):
+        raise ValueError(f"Unknown format {format!r}, expected 'h5' or 'pkl'")
+
     if sampling_rates is None:
         sampling_rates = DEFAULT_SAMPLING_RATES
 
@@ -769,7 +787,7 @@ def main(
             i, anchor_idx, config_name, hz, seq_seed,
             n_timesteps, randomize_positions, randomize_joint_params,
             imu_motion_artifacts, prob_rigid, all_rigid_or_flex,
-            str(output_dir),
+            str(output_dir), format,
         ))
 
     mujoco.set_mju_user_warning(_raise_on_warning)
@@ -786,9 +804,9 @@ def main(
         for job in tqdm(jobs, desc="Generating"):
             (
                 i, anchor_idx, config_name, hz, seq_seed,
-                n_timesteps_, rp, rjp, ima, pr, arof, od,
+                n_timesteps_, rp, rjp, ima, pr, arof, _od, _fmt,
             ) = job
-            X, y = _generate_one_safe(
+            dt, seg_data = _generate_one_safe(
                 motion_presets=motion_presets,
                 anchor_idx=anchor_idx,
                 config_name=config_name,
@@ -801,8 +819,7 @@ def main(
                 prob_rigid=pr,
                 all_rigid_or_flex=arof,
             )
-            with open(output_dir / f"seq{i}.pkl", "wb") as f:
-                pickle.dump((X, y), f)
+            _save_sample(i, dt, seg_data, output_dir, format)
 
 
 if __name__ == "__main__":

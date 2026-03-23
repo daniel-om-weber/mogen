@@ -9,7 +9,15 @@ from mogen.motion import (
     uniform_motion,
 )
 from mogen.simulate import simulate, simulate_batch
-from mogen.types import ControlConfig, Dataset, SensorConfig, Trajectory
+from mogen.types import (
+    ControlConfig,
+    Dataset,
+    SegmentData,
+    SensorConfig,
+    Trajectory,
+    load_sample_h5,
+    save_sample_h5,
+)
 from mogen.visualize import playback
 
 __all__ = [
@@ -24,6 +32,9 @@ __all__ = [
     "ControlConfig",
     "Trajectory",
     "Dataset",
+    "SegmentData",
+    "save_sample_h5",
+    "load_sample_h5",
     "simulate",
     "simulate_batch",
     "Generator",

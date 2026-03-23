@@ -40,6 +40,77 @@ class Trajectory:
     body_quat_array: np.ndarray | None = None
 
 
+@dataclass
+class SegmentData:
+    """Per-segment IMU and orientation data for one training sample."""
+    acc: np.ndarray        # (T, 3) accelerometer
+    gyr: np.ndarray        # (T, 3) gyroscope
+    q: np.ndarray          # (T, 4) quaternion orientation
+    dof: int | None = None
+    joint_axes: np.ndarray | None = None  # (3,) for 1-DOF, (6,) for 2-DOF
+
+
+def save_sample_h5(
+    path: str | Path,
+    dt: float,
+    segments: dict[str, SegmentData],
+) -> None:
+    """Write one training sample as a flat HDF5 file (ring-compatible layout)."""
+    path = Path(path)
+    with h5py.File(path, "w") as f:
+        f.attrs["dt"] = np.float32(dt)
+        for seg, data in segments.items():
+            f.create_dataset(
+                f"{seg}_acc", data=data.acc.astype(np.float32), chunks=None
+            )
+            f.create_dataset(
+                f"{seg}_gyr", data=data.gyr.astype(np.float32), chunks=None
+            )
+            f.create_dataset(
+                f"{seg}_q", data=data.q.astype(np.float32), chunks=None
+            )
+            if data.dof is not None:
+                f.attrs[f"{seg}_dof"] = np.int32(data.dof)
+                ja_rr = np.zeros(3, dtype=np.float32)
+                ja_rsaddle = np.zeros(6, dtype=np.float32)
+                if data.joint_axes is not None:
+                    if data.dof == 1:
+                        ja_rr = data.joint_axes.astype(np.float32)
+                    elif data.dof == 2:
+                        ja_rsaddle = data.joint_axes.astype(np.float32)
+                f.attrs[f"{seg}_ja_rr"] = ja_rr
+                f.attrs[f"{seg}_ja_rsaddle"] = ja_rsaddle
+
+
+def load_sample_h5(path: str | Path) -> tuple[float, dict[str, SegmentData]]:
+    """Load one training sample from a ring-compatible HDF5 file."""
+    path = Path(path)
+    segments: dict[str, SegmentData] = {}
+    with h5py.File(path, "r") as f:
+        dt = float(f.attrs["dt"])
+        seg_names = sorted(k[:-4] for k in f.keys() if k.endswith("_acc"))
+        for seg in seg_names:
+            acc = np.array(f[f"{seg}_acc"])
+            gyr = np.array(f[f"{seg}_gyr"])
+            q = np.array(f[f"{seg}_q"])
+            dof = None
+            joint_axes = None
+            if f"{seg}_dof" in f.attrs:
+                dof = int(f.attrs[f"{seg}_dof"])
+                if dof == 1:
+                    ja = np.array(f.attrs[f"{seg}_ja_rr"])
+                    if np.any(ja != 0):
+                        joint_axes = ja
+                elif dof == 2:
+                    ja = np.array(f.attrs[f"{seg}_ja_rsaddle"])
+                    if np.any(ja != 0):
+                        joint_axes = ja
+            segments[seg] = SegmentData(
+                acc=acc, gyr=gyr, q=q, dof=dof, joint_axes=joint_axes
+            )
+    return dt, segments
+
+
 class Dataset:
     def __init__(
         self,

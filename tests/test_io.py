@@ -37,3 +37,50 @@ def test_save_load_roundtrip(tmp_path):
                 )
 
     assert loaded.model_xml is not None
+
+
+def test_sample_h5_roundtrip(tmp_path):
+    rng = np.random.default_rng(0)
+    T = 100
+
+    segments = {
+        "seg2": mogen.SegmentData(
+            acc=rng.standard_normal((T, 3)).astype(np.float32),
+            gyr=rng.standard_normal((T, 3)).astype(np.float32),
+            q=rng.standard_normal((T, 4)).astype(np.float32),
+        ),
+        "seg3": mogen.SegmentData(
+            acc=rng.standard_normal((T, 3)).astype(np.float32),
+            gyr=rng.standard_normal((T, 3)).astype(np.float32),
+            q=rng.standard_normal((T, 4)).astype(np.float32),
+            dof=1,
+            joint_axes=np.array([0.0, 0.0, 1.0], dtype=np.float32),
+        ),
+        "seg4": mogen.SegmentData(
+            acc=rng.standard_normal((T, 3)).astype(np.float32),
+            gyr=rng.standard_normal((T, 3)).astype(np.float32),
+            q=rng.standard_normal((T, 4)).astype(np.float32),
+            dof=2,
+            joint_axes=np.array([1, 0, 0, 0, 1, 0], dtype=np.float32),
+        ),
+    }
+    dt = np.float32(0.01)
+
+    path = tmp_path / "sample.h5"
+    mogen.save_sample_h5(path, dt, segments)
+    dt_loaded, seg_loaded = mogen.load_sample_h5(path)
+
+    assert np.isclose(dt, dt_loaded, atol=1e-7)
+    assert list(seg_loaded.keys()) == ["seg2", "seg3", "seg4"]
+
+    for seg in segments:
+        np.testing.assert_array_equal(segments[seg].acc, seg_loaded[seg].acc)
+        np.testing.assert_array_equal(segments[seg].gyr, seg_loaded[seg].gyr)
+        np.testing.assert_array_equal(segments[seg].q, seg_loaded[seg].q)
+        assert segments[seg].dof == seg_loaded[seg].dof
+        if segments[seg].joint_axes is not None:
+            np.testing.assert_array_equal(
+                segments[seg].joint_axes, seg_loaded[seg].joint_axes
+            )
+        else:
+            assert seg_loaded[seg].joint_axes is None

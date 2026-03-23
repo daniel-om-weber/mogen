@@ -25,18 +25,29 @@ _SEG_TO_IMU = {"seg2": "imu2", "seg3": "imu3", "seg4": "imu4", "seg5": "imu5"}
 
 
 def _load_sequences(directory, n_max=None):
-    """Load (X, y) pickle files from a directory."""
+    """Load (X, y) sequences from a directory (HDF5 or pickle)."""
     d = Path(directory)
     files = sorted(
-        list(d.glob("seq*.pkl")) + list(d.glob("seq*.pickle")),
+        list(d.glob("seq*.h5")) + list(d.glob("seq*.pkl")) + list(d.glob("seq*.pickle")),
         key=lambda p: int(p.stem.replace("seq", "")),
     )
     if n_max:
         files = files[:n_max]
     sequences = []
     for f in files:
-        with open(f, "rb") as fh:
-            sequences.append(pickle.load(fh))
+        if f.suffix == ".h5":
+            from mogen import load_sample_h5
+            dt, seg_data = load_sample_h5(f)
+            X = {"dt": dt}
+            y = {}
+            for seg, data in seg_data.items():
+                imu = seg.replace("seg", "imu")
+                X[imu] = {"acc": data.acc, "gyr": data.gyr}
+                y[seg] = data.q
+            sequences.append((X, y))
+        else:
+            with open(f, "rb") as fh:
+                sequences.append(pickle.load(fh))
     return sequences
 
 
