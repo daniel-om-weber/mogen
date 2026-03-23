@@ -8,7 +8,6 @@ import mujoco
 import numpy as np
 
 from rcmg_mujoco.motion import FreeMotion, MotionConfig
-from rcmg_mujoco.sensors import compute_sensors
 from rcmg_mujoco.types import ControlConfig, SensorConfig, Trajectory
 
 if TYPE_CHECKING:
@@ -116,6 +115,19 @@ def simulate(
     # Free joints no longer require model mutation (PD via qfrc_applied).
     if ball_joints:
         mj_model = copy.deepcopy(mj_model)
+
+    # Auto-inject native IMU sensors if requested but missing from the model.
+    # This avoids needing the finite-difference fallback entirely.
+    if sensors.imus and not control.kinematic:
+        missing_imus = []
+        for imu_name in sensors.imus:
+            acc_id = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_SENSOR, f"acc_{imu_name}")
+            if acc_id < 0:
+                missing_imus.append(imu_name)
+        if missing_imus:
+            augmented = model.copy()
+            augmented.add_imu_sensors(missing_imus)
+            mj_model = augmented.mj_model
 
     mj_data = mujoco.MjData(mj_model)
 
@@ -242,31 +254,6 @@ def simulate(
             bname = mujoco.mj_id2name(mj_model, mujoco.mjtObj.mjOBJ_BODY, bi)
             if bname is not None:
                 body_quat_dict[bname] = body_quat_rec[:, bi]
-
-    # Compute IMU via finite-difference fallback if native sensors unavailable
-    if (
-        sensors.imus
-        and not has_native_sensors
-        and body_pos_rec is not None
-        and body_quat_rec is not None
-    ):
-        body_quat_w2b = body_quat_rec.copy()
-        body_quat_w2b[:, :, 1:] *= -1  # MuJoCo xquat (body→world) to world→body
-
-        imu_body_ids = []
-        imu_body_names = []
-        for bname in sensors.imus:
-            bid = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_BODY, bname)
-            if bid >= 0:
-                imu_body_ids.append(bid)
-                imu_body_names.append(bname)
-
-        sensor_data = compute_sensors(
-            body_pos_rec, body_quat_w2b, mj_model.opt.timestep, imu_body_ids
-        )
-
-        for bid, bname in zip(imu_body_ids, imu_body_names):
-            imu_rec[bname] = sensor_data[bid]
 
     return Trajectory(
         time=time_rec,

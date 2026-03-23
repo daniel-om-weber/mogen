@@ -8,7 +8,6 @@ from rcmg_mujoco.motion import (
     group_motion,
     uniform_motion,
 )
-from rcmg_mujoco.sensors import compute_sensors
 from rcmg_mujoco.simulate import simulate, simulate_batch
 from rcmg_mujoco.types import ControlConfig, Dataset, SensorConfig, Trajectory
 from rcmg_mujoco.visualize import playback
@@ -27,7 +26,6 @@ __all__ = [
     "Dataset",
     "simulate",
     "simulate_batch",
-    "compute_sensors",
     "Generator",
     "playback",
 ]

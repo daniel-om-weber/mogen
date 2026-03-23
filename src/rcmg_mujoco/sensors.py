@@ -57,8 +57,6 @@ def _accelerometer(
     Uses central finite difference for 2nd derivative of position,
     adds gravity, rotates to local frame.
     """
-    T = len(pos)
-
     # 2nd order numerical derivative: (pos[i-n] + pos[i+n] - 2*pos[i]) / (n*dt)^2
     acc_mid = (pos[:-2 * n] + pos[2 * n:] - 2 * pos[n:-n]) / (n * dt) ** 2
     acc_mid = acc_mid + gravity
@@ -81,8 +79,6 @@ def _gyroscope(
 
     Port of ring's gyroscope function (1st order).
     """
-    T = len(quat)
-
     # dq = q[i+1] * inv(q[i])
     dq = _quat_mul_batch(quat[1:], _quat_inv_batch(quat[:-1]))
 
