@@ -110,16 +110,16 @@ def main(
     # 1. Reference (kinematic)
     print("Running kinematic (reference)...")
     control_kin = rm.ControlConfig(kinematic=True)
-    _, ref_pos, ref_quat = simulate(model, q_ref, motion, sensors, control_kin)
-    ref_pos = ref_pos[::step]
-    ref_quat = ref_quat[::step]
+    traj_kin = simulate(model, q_ref, motion, sensors, control_kin)
+    ref_pos = traj_kin.body_pos_array[::step]
+    ref_quat = traj_kin.body_quat_array[::step]
 
     # 2. MuJoCo PD
     print("Running MuJoCo PD...")
     control_pd = rm.ControlConfig(kinematic=False)
-    _, mj_pos, mj_quat = simulate(model, q_ref, motion, sensors, control_pd)
-    mj_pos = mj_pos[::step]
-    mj_quat = mj_quat[::step]
+    traj_pd = simulate(model, q_ref, motion, sensors, control_pd)
+    mj_pos = traj_pd.body_pos_array[::step]
+    mj_quat = traj_pd.body_quat_array[::step]
 
     # 3. Ring PD
     print("Running ring PD...")
