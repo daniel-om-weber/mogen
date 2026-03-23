@@ -633,10 +633,9 @@ def _generate_one(
         acc = traj.imu[imu]["acc"].astype(np.float32) if traj.imu and imu in traj.imu else np.zeros((n_timesteps, 3), dtype=np.float32)
         gyr = traj.imu[imu]["gyr"].astype(np.float32) if traj.imu and imu in traj.imu else np.zeros((n_timesteps, 3), dtype=np.float32)
 
-        # Body quaternion (inverted = conjugate for world-to-body)
+        # Body quaternion (body-to-world, matching ring convention)
         bid = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_BODY, seg)
         quat = body_quat_rec[:, bid].copy()
-        quat[:, 1:] *= -1
 
         dof = None
         ja = None
