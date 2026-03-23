@@ -1,18 +1,18 @@
 import numpy as np
 
-import mogen as rm
+import mogen
 from conftest import PENDULUM_XML, FREE_BODY_XML, BALL_SLIDES_XML, MULTI_FREE_XML
 
 
 def test_simulate_constant_reference():
     """A constant q_ref should lead to convergence near the reference."""
-    model = rm.Model(PENDULUM_XML)
+    model = mogen.Model(PENDULUM_XML)
     T = 200
     q_ref = np.zeros((T, 2))
     q_ref[:, 0] = 0.3  # constant angle for j1
     q_ref[:, 1] = -0.2  # constant angle for j2
 
-    traj = rm.simulate(model, q_ref)
+    traj = mogen.simulate(model, q_ref)
 
     assert traj.q.shape == (T, 2)
     assert traj.qd.shape == (T, 2)
@@ -23,7 +23,7 @@ def test_simulate_constant_reference():
 
 def test_simulate_free_joint_gravity():
     """Free joint body should fall under gravity when translation='physics'."""
-    model = rm.Model(FREE_BODY_XML)
+    model = mogen.Model(FREE_BODY_XML)
     model.add_ground(z=0.0)
     T = 100
     nq = model.nq  # 7 for free joint
@@ -33,8 +33,8 @@ def test_simulate_free_joint_gravity():
     q_ref[:, 2] = 1.0  # z=1 initial pos
     q_ref[:, 3] = 1.0  # w=1 (identity quat)
 
-    motion = {"root": rm.FreeMotion(translation="physics")}
-    traj = rm.simulate(model, q_ref, motion=motion)
+    motion = {"root": mogen.FreeMotion(translation="physics")}
+    traj = mogen.simulate(model, q_ref, motion=motion)
 
     # The body should have fallen (z position decreased)
     initial_z = traj.q[0, 2]
@@ -44,7 +44,7 @@ def test_simulate_free_joint_gravity():
 
 def test_simulate_ball_slides():
     """Ball + slides body should track reference position and orientation."""
-    model = rm.Model(BALL_SLIDES_XML)
+    model = mogen.Model(BALL_SLIDES_XML)
     T = 200
     nq = model.nq  # 7: 3 slides + 4 ball quat
 
@@ -55,7 +55,7 @@ def test_simulate_ball_slides():
     q_ref[:, 2] = 1.0   # z = 1
     q_ref[:, 3] = 1.0   # quat w = 1 (identity)
 
-    traj = rm.simulate(model, q_ref)
+    traj = mogen.simulate(model, q_ref)
 
     # Position should converge near reference
     np.testing.assert_allclose(traj.q[-1, :3], q_ref[-1, :3], atol=0.2)
@@ -64,16 +64,16 @@ def test_simulate_ball_slides():
 
 
 def test_simulate_records_shapes():
-    model = rm.Model(PENDULUM_XML)
+    model = mogen.Model(PENDULUM_XML)
     T = 50
     q_ref = np.zeros((T, 2))
 
-    sensors = rm.SensorConfig(
+    sensors = mogen.SensorConfig(
         body_positions=True,
         body_orientations=True,
         contact_forces=True,
     )
-    traj = rm.simulate(model, q_ref, sensors=sensors)
+    traj = mogen.simulate(model, q_ref, sensors=sensors)
 
     assert traj.time.shape == (T,)
     assert traj.q.shape == (T, 2)
@@ -84,7 +84,7 @@ def test_simulate_records_shapes():
 
 def test_simulate_thread_safety():
     """simulate_batch with workers should not mutate the original model."""
-    model = rm.Model(FREE_BODY_XML)
+    model = mogen.Model(FREE_BODY_XML)
     T = 50
     nq = model.nq
     q_ref = np.zeros((T, nq))
@@ -94,8 +94,8 @@ def test_simulate_thread_safety():
     orig_stiffness = model.mj_model.jnt_stiffness.copy()
     orig_damping = model.mj_model.dof_damping.copy()
 
-    motion = {"root": rm.FreeMotion(translation="physics")}
-    results = rm.simulate_batch(
+    motion = {"root": mogen.FreeMotion(translation="physics")}
+    results = mogen.simulate_batch(
         model, [q_ref, q_ref], motion=motion, n_workers=2
     )
 
@@ -106,7 +106,7 @@ def test_simulate_thread_safety():
 
 def test_simulate_multiple_free_joints():
     """Both free joint bodies should fall under gravity independently."""
-    model = rm.Model(MULTI_FREE_XML)
+    model = mogen.Model(MULTI_FREE_XML)
     T = 100
     nq = model.nq  # 14 for two free joints
 
@@ -120,10 +120,10 @@ def test_simulate_multiple_free_joints():
     q_ref[:, 10] = 1.0
 
     motion = {
-        "root1": rm.FreeMotion(translation="physics"),
-        "root2": rm.FreeMotion(translation="physics"),
+        "root1": mogen.FreeMotion(translation="physics"),
+        "root2": mogen.FreeMotion(translation="physics"),
     }
-    traj = rm.simulate(model, q_ref, motion=motion)
+    traj = mogen.simulate(model, q_ref, motion=motion)
 
     # Both bodies should have fallen
     assert traj.q[-1, 2] < 2.0   # body1 z

@@ -7,7 +7,7 @@ trajectories, and inspect the results.
 """
 
 # %%
-import mogen as rm
+import mogen
 
 # Define a simple double pendulum in MJCF XML
 PENDULUM_XML = """
@@ -26,15 +26,15 @@ PENDULUM_XML = """
 </mujoco>
 """
 
-model = rm.Model(PENDULUM_XML)
+model = mogen.Model(PENDULUM_XML)
 
 # %%
 # Create uniform motion configs for all joints
-motion = rm.uniform_motion(model)
+motion = mogen.uniform_motion(model)
 
 # %%
 # Generate 3 trajectories, each 5 seconds long
-gen = rm.Generator(model, motion=motion)
+gen = mogen.Generator(model, motion=motion)
 dataset = gen.generate(n=3, duration=5.0)
 
 print(f"Generated {len(dataset)} trajectories")

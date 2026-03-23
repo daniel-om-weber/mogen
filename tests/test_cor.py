@@ -7,11 +7,11 @@ import mujoco
 import numpy as np
 
 # Add scripts directory so we can import the training script helpers
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "generate"))
 
 from train_step1_mujoco import build_chain_xml  # noqa: E402
 
-import mogen as rm  # noqa: E402
+import mogen  # noqa: E402
 from mogen.generator import _extract_joint_info  # noqa: E402
 from mogen.trajectory import generate_q_ref  # noqa: E402
 
@@ -19,11 +19,11 @@ from mogen.trajectory import generate_q_ref  # noqa: E402
 def test_cor_produces_10_qpos():
     """COR=True gives 3 (root slides) + 4 (ball) + 3 (cor slides) = 10 root qpos."""
     xml_cor = build_chain_xml(anchor_idx=0, dt=0.01, cor=True)
-    model_cor = rm.Model(xml_cor)
+    model_cor = mogen.Model(xml_cor)
     joint_info_cor = _extract_joint_info(model_cor.mj_model)
 
     xml_no_cor = build_chain_xml(anchor_idx=0, dt=0.01, cor=False)
-    model_no_cor = rm.Model(xml_no_cor)
+    model_no_cor = mogen.Model(xml_no_cor)
     joint_info_no_cor = _extract_joint_info(model_no_cor.mj_model)
 
     nq_cor = sum(j["qpos_width"] for j in joint_info_cor)
@@ -41,7 +41,7 @@ def test_cor_produces_10_qpos():
 def test_cor_slide_names_and_types():
     """Verify COR slide joint names and that root uses ball + slides on cor_pivot."""
     xml = build_chain_xml(anchor_idx=0, dt=0.01, cor=True)
-    model = rm.Model(xml)
+    model = mogen.Model(xml)
 
     assert "cor_x" in model.joint_type
     assert "cor_y" in model.joint_type
@@ -61,32 +61,32 @@ def test_cor_slide_names_and_types():
 def test_cor_trajectory_starts_at_zero():
     """COR slide trajectories should start at initial_pos=0."""
     xml = build_chain_xml(anchor_idx=0, dt=0.01, cor=True)
-    model = rm.Model(xml)
+    model = mogen.Model(xml)
     joint_info = _extract_joint_info(model.mj_model)
 
     motion = {}
     for name, typ in model.joint_type.items():
         if typ == "ball" and name == "root_ball":
-            motion[name] = rm.BallMotion(
+            motion[name] = mogen.BallMotion(
                 ang_vel_range=(0.1, 1.0),
                 keyframe_interval=(0.3, 1.0),
             )
         elif typ == "slide" and name.startswith("root_"):
-            motion[name] = rm.HingeMotion(
+            motion[name] = mogen.HingeMotion(
                 vel_range=(0.01, 0.1),
                 pos_range=(-0.5, 0.5),
                 keyframe_interval=(0.3, 1.0),
                 range_of_motion=False,
             )
         elif typ == "slide" and name.startswith("cor_"):
-            motion[name] = rm.HingeMotion(
+            motion[name] = mogen.HingeMotion(
                 vel_range=(0.00001, 0.5),
                 pos_range=(-0.4, 0.4),
                 keyframe_interval=(0.2, 2.0),
                 initial_pos=0.0,
             )
         elif typ == "hinge":
-            motion[name] = rm.HingeMotion(vel_range=(0.1, 3.0))
+            motion[name] = mogen.HingeMotion(vel_range=(0.1, 3.0))
 
     rng = np.random.default_rng(42)
     q_ref = generate_q_ref(motion, joint_info, duration=5.0, dt=0.01, rng=rng)
@@ -103,32 +103,32 @@ def test_cor_trajectory_starts_at_zero():
 def test_cor_slide_values_within_bounds():
     """COR slide values should stay within ±0.4."""
     xml = build_chain_xml(anchor_idx=0, dt=0.01, cor=True)
-    model = rm.Model(xml)
+    model = mogen.Model(xml)
     joint_info = _extract_joint_info(model.mj_model)
 
     motion = {}
     for name, typ in model.joint_type.items():
         if typ == "ball" and name == "root_ball":
-            motion[name] = rm.BallMotion(
+            motion[name] = mogen.BallMotion(
                 ang_vel_range=(0.1, 1.0),
                 keyframe_interval=(0.3, 1.0),
             )
         elif typ == "slide" and name.startswith("root_"):
-            motion[name] = rm.HingeMotion(
+            motion[name] = mogen.HingeMotion(
                 vel_range=(0.01, 0.1),
                 pos_range=(-0.5, 0.5),
                 keyframe_interval=(0.3, 1.0),
                 range_of_motion=False,
             )
         elif typ == "slide" and name.startswith("cor_"):
-            motion[name] = rm.HingeMotion(
+            motion[name] = mogen.HingeMotion(
                 vel_range=(0.00001, 0.5),
                 pos_range=(-0.4, 0.4),
                 keyframe_interval=(0.2, 2.0),
                 initial_pos=0.0,
             )
         elif typ == "hinge":
-            motion[name] = rm.HingeMotion(vel_range=(0.1, 3.0))
+            motion[name] = mogen.HingeMotion(vel_range=(0.1, 3.0))
 
     rng = np.random.default_rng(42)
     q_ref = generate_q_ref(motion, joint_info, duration=5.0, dt=0.01, rng=rng)
@@ -181,7 +181,7 @@ def test_cor_all_anchor_indices():
     """COR should work for all 4 anchor indices without errors."""
     for anchor_idx in range(4):
         xml = build_chain_xml(anchor_idx=anchor_idx, dt=0.01, cor=True)
-        model = rm.Model(xml)
+        model = mogen.Model(xml)
         joint_info = _extract_joint_info(model.mj_model)
 
         # Should always have root (ball + 3 slides) + 3 cor slides

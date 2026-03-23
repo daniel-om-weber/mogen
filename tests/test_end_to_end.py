@@ -1,6 +1,6 @@
 import numpy as np
 
-import mogen as rm
+import mogen
 
 
 PENDULUM_WITH_FOOT_XML = """
@@ -24,14 +24,14 @@ PENDULUM_WITH_FOOT_XML = """
 
 
 def test_end_to_end(tmp_path):
-    model = rm.Model(PENDULUM_WITH_FOOT_XML)
+    model = mogen.Model(PENDULUM_WITH_FOOT_XML)
     model.add_ground()
     model.add_contact_geom("foot", "sphere", size=(0.02,), pos=(0, 0, -0.5))
 
-    motion = rm.uniform_motion(model, vel_range=(0.5, 3.0))
-    sensors = rm.SensorConfig(imus=["link1"], contact_forces=True)
+    motion = mogen.uniform_motion(model, vel_range=(0.5, 3.0))
+    sensors = mogen.SensorConfig(imus=["link1"], contact_forces=True)
 
-    gen = rm.Generator(model, motion=motion, sensors=sensors)
+    gen = mogen.Generator(model, motion=motion, sensors=sensors)
     dataset = gen.generate(n=5, duration=5.0, seed=42)
 
     assert len(dataset) == 5
@@ -41,5 +41,5 @@ def test_end_to_end(tmp_path):
 
     path = tmp_path / "test_dataset.h5"
     dataset.save(path)
-    loaded = rm.Dataset.load(path)
+    loaded = mogen.Dataset.load(path)
     np.testing.assert_allclose(dataset[0].q, loaded[0].q, atol=1e-6)

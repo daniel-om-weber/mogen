@@ -17,7 +17,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import mogen as rm
+import mogen
 from mogen.generator import _extract_joint_info
 from sensors import compute_sensors
 from mogen.simulate import simulate
@@ -66,7 +66,7 @@ def main(
         anchor_idx=0, dt=dt_out, body_positions=body_positions,
         hinge_dampings=hinge_dampings, joint_axes=joint_axes, cor=False,
     )
-    model = rm.Model(xml)
+    model = mogen.Model(xml)
     joint_info = _extract_joint_info(model.mj_model)
 
     seg_names = ["seg3", "seg4", "seg5"]
@@ -81,19 +81,19 @@ def main(
     motion = {}
     for name, typ in model.joint_type.items():
         if typ == "ball":
-            motion[name] = rm.BallMotion(
+            motion[name] = mogen.BallMotion(
                 ang_vel_range=(0.1, 3.0), keyframe_interval=(0.05, 0.3),
             )
         elif typ == "slide" and name.startswith("root_"):
-            motion[name] = rm.HingeMotion(
+            motion[name] = mogen.HingeMotion(
                 vel_range=(0.01, 0.1), pos_range=(-0.5, 0.5),
                 keyframe_interval=(0.05, 0.3), range_of_motion=False,
             )
         elif typ == "hinge":
             if name.endswith("_res"):
-                motion[name] = rm.HingeMotion(vel_range=(0.1, 5.0))
+                motion[name] = mogen.HingeMotion(vel_range=(0.1, 5.0))
             else:
-                motion[name] = rm.HingeMotion(vel_range=(0.1, 3.0))
+                motion[name] = mogen.HingeMotion(vel_range=(0.1, 3.0))
 
     q_ref = generate_q_ref(motion, joint_info, duration, dt_out, child_rng)
 
@@ -103,18 +103,18 @@ def main(
             q_ref[:, adr] = q_ref[:, adr] * (np.deg2rad(7.5) / np.pi)
             q_ref[:, adr] -= np.mean(q_ref[:, adr])
 
-    sensors = rm.SensorConfig(imus=IMUS)
+    sensors = mogen.SensorConfig(imus=IMUS)
 
     # 1. Reference (kinematic)
     print("Running kinematic (reference)...")
-    control_kin = rm.ControlConfig(kinematic=True)
+    control_kin = mogen.ControlConfig(kinematic=True)
     traj_kin = simulate(model, q_ref, motion, sensors, control_kin)
     ref_pos = traj_kin.body_pos_array
     ref_quat = traj_kin.body_quat_array
 
     # 2. MuJoCo PD
     print("Running MuJoCo PD...")
-    control_pd = rm.ControlConfig(kinematic=False)
+    control_pd = mogen.ControlConfig(kinematic=False)
     traj_pd = simulate(model, q_ref, motion, sensors, control_pd)
     mj_pos = traj_pd.body_pos_array
     mj_quat = traj_pd.body_quat_array

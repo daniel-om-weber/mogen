@@ -49,7 +49,7 @@ uv sync --extra test
 ## Quick Start
 
 ```python
-import mogen as rm
+import mogen
 
 PENDULUM_XML = """
 <mujoco>
@@ -67,9 +67,9 @@ PENDULUM_XML = """
 </mujoco>
 """
 
-model = rm.Model(PENDULUM_XML)
-motion = rm.uniform_motion(model)
-gen = rm.Generator(model, motion=motion)
+model = mogen.Model(PENDULUM_XML)
+motion = mogen.uniform_motion(model)
+gen = mogen.Generator(model, motion=motion)
 dataset = gen.generate(n=10, duration=5.0)
 
 traj = dataset[0]

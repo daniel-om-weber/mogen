@@ -19,7 +19,7 @@ import numpy as np
 # Add scripts dir to path for importing train_step1_mujoco
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import mogen as rm
+import mogen
 from mogen.generator import _extract_joint_info
 from sensors import compute_sensors
 from mogen.simulate import simulate
@@ -40,21 +40,21 @@ PHYSICS_DT = 0.001
 
 def _run_mujoco(model, q_ref, output_hz):
     """Simulate in MuJoCo, return body transforms at output rate."""
-    sensors = rm.SensorConfig(imus=IMUS)
-    control = rm.ControlConfig(kinematic=False)
+    sensors = mogen.SensorConfig(imus=IMUS)
+    control = mogen.ControlConfig(kinematic=False)
 
     # Build motion dict for ball+slides
     motion = {}
     for name, typ in model.joint_type.items():
         if typ == "ball":
-            motion[name] = rm.BallMotion(ang_vel_range=(0.1, 1.0))
+            motion[name] = mogen.BallMotion(ang_vel_range=(0.1, 1.0))
         elif typ == "slide" and name.startswith("root_"):
-            motion[name] = rm.HingeMotion(
+            motion[name] = mogen.HingeMotion(
                 vel_range=(0.01, 0.1), pos_range=(-0.5, 0.5),
                 range_of_motion=False,
             )
         elif typ == "hinge":
-            motion[name] = rm.HingeMotion(vel_range=(0.1, 3.0))
+            motion[name] = mogen.HingeMotion(vel_range=(0.1, 3.0))
 
     traj = simulate(model, q_ref, motion, sensors, control)
 
@@ -205,7 +205,7 @@ def main(
         hinge_dampings=hinge_dampings, joint_axes=joint_axes, cor=False,
         imu_stiffness_damping=imu_sd,
     )
-    model = rm.Model(xml)
+    model = mogen.Model(xml)
     joint_info = _extract_joint_info(model.mj_model)
 
     # When artifacts are enabled, identify original (non-artifact) qpos columns
@@ -251,19 +251,19 @@ def main(
             if name.startswith(artifact_prefixes):
                 continue
             if typ == "ball":
-                motion[name] = rm.BallMotion(
+                motion[name] = mogen.BallMotion(
                     ang_vel_range=(0.1, 3.0), keyframe_interval=(0.05, 0.3),
                 )
             elif typ == "slide" and name.startswith("root_"):
-                motion[name] = rm.HingeMotion(
+                motion[name] = mogen.HingeMotion(
                     vel_range=(0.01, 0.1), pos_range=(-0.5, 0.5),
                     keyframe_interval=(0.05, 0.3), range_of_motion=False,
                 )
             elif typ == "hinge":
                 if name.endswith("_res"):
-                    motion[name] = rm.HingeMotion(vel_range=(0.1, 5.0))
+                    motion[name] = mogen.HingeMotion(vel_range=(0.1, 5.0))
                 else:
-                    motion[name] = rm.HingeMotion(vel_range=(0.1, 3.0))
+                    motion[name] = mogen.HingeMotion(vel_range=(0.1, 3.0))
 
         # Generate q_ref at physics rate
         duration_phys = n_timesteps * dt_out

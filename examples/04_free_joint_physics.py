@@ -11,7 +11,7 @@ Both modes use PD tracking for orientation.
 
 # %%
 import numpy as np
-import mogen as rm
+import mogen
 
 FREE_BOX_XML = """
 <mujoco>
@@ -34,19 +34,19 @@ Translation DOFs have zero gains, so the body is in free-fall under gravity.
 """
 
 # %%
-model_phys = rm.Model(FREE_BOX_XML)
+model_phys = mogen.Model(FREE_BOX_XML)
 
 motion_phys = {
-    "root": rm.FreeMotion(
+    "root": mogen.FreeMotion(
         ang_vel_range=(0.1, 0.3),
         translation="physics",
     ),
 }
 
 # Low rotation gains to keep the simulation stable
-gen_phys = rm.Generator(
+gen_phys = mogen.Generator(
     model_phys, motion=motion_phys,
-    control=rm.ControlConfig(kp=5.0, kv=1.0),
+    control=mogen.ControlConfig(kp=5.0, kv=1.0),
 )
 ds_phys = gen_phys.generate(n=1, duration=3.0, seed=42)
 traj_phys = ds_phys[0]
@@ -70,10 +70,10 @@ orientation from the generated reference trajectory. Use `pos_range` and
 """
 
 # %%
-model_track = rm.Model(FREE_BOX_XML)
+model_track = mogen.Model(FREE_BOX_XML)
 
 motion_track = {
-    "root": rm.FreeMotion(
+    "root": mogen.FreeMotion(
         ang_vel_range=(0.1, 0.3),
         translation="track",
         lin_vel_range=(0.1, 0.3),
@@ -81,9 +81,9 @@ motion_track = {
     ),
 }
 
-gen_track = rm.Generator(
+gen_track = mogen.Generator(
     model_track, motion=motion_track,
-    control=rm.ControlConfig(kp=250.0, kv=5.0),
+    control=mogen.ControlConfig(kp=250.0, kv=5.0),
 )
 ds_track = gen_track.generate(n=1, duration=3.0, seed=42)
 traj_track = ds_track[0]

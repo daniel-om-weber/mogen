@@ -26,7 +26,7 @@ class _MjWarning(Exception):
 def _raise_on_warning(msg):
     raise _MjWarning(msg)
 
-import mogen as rm
+import mogen
 from mogen.generator import _extract_joint_info
 from mogen.simulate import simulate
 from mogen.trajectory import generate_q_ref
@@ -118,21 +118,21 @@ def _make_motion_presets():
 
     return {
         "standard": {
-            "hinge": rm.HingeMotion(
+            "hinge": mogen.HingeMotion(
                 vel_range=(0.1, 3.0),
                 keyframe_interval=(0.05, 0.30),
                 randomized_interpolation=True,
                 cdf_bins_min=1,
                 cdf_bins_max=5,
             ),
-            "residual_hinge": rm.HingeMotion(
+            "residual_hinge": mogen.HingeMotion(
                 vel_range=(0.1, 5.0),
                 keyframe_interval=(0.05, 0.4),
                 randomized_interpolation=True,
                 cdf_bins_min=1,
                 cdf_bins_max=5,
             ),
-            "free": rm.FreeMotion(
+            "free": mogen.FreeMotion(
                 ang_vel_range=(0.1, 3.0),
                 keyframe_interval=(0.05, 0.30),
                 translation="track",
@@ -142,7 +142,7 @@ def _make_motion_presets():
                 cdf_bins_min=1,
                 cdf_bins_max=5,
             ),
-            "cor_slide": rm.HingeMotion(
+            "cor_slide": mogen.HingeMotion(
                 vel_range=(0.00001, 0.5),
                 pos_range=(-0.4, 0.4),
                 keyframe_interval=(0.2, 2.0),
@@ -154,7 +154,7 @@ def _make_motion_presets():
             ),
         },
         "expSlow": {
-            "hinge": rm.HingeMotion(
+            "hinge": mogen.HingeMotion(
                 vel_range=(0.1, 1.0),
                 keyframe_interval=(0.75, 3.0),
                 delta_ang_min=0.4,
@@ -163,14 +163,14 @@ def _make_motion_presets():
                 cdf_bins_min=1,
                 cdf_bins_max=5,
             ),
-            "residual_hinge": rm.HingeMotion(
+            "residual_hinge": mogen.HingeMotion(
                 vel_range=(0.1, 5.0),
                 keyframe_interval=(0.05, 0.4),
                 randomized_interpolation=True,
                 cdf_bins_min=1,
                 cdf_bins_max=5,
             ),
-            "free": rm.FreeMotion(
+            "free": mogen.FreeMotion(
                 ang_vel_range=(0.1, 1.0),
                 keyframe_interval=(0.75, 3.0),
                 translation="track",
@@ -181,7 +181,7 @@ def _make_motion_presets():
                 cdf_bins_min=1,
                 cdf_bins_max=5,
             ),
-            "cor_slide": rm.HingeMotion(
+            "cor_slide": mogen.HingeMotion(
                 vel_range=(0.00001, 0.3),
                 pos_range=(-0.4, 0.4),
                 keyframe_interval=(0.2, 2.0),
@@ -193,7 +193,7 @@ def _make_motion_presets():
             ),
         },
         "expFast": {
-            "hinge": rm.HingeMotion(
+            "hinge": mogen.HingeMotion(
                 vel_range=(0.1, PI),
                 keyframe_interval=(0.4, 1.1),
                 delta_ang_min=PI / 3,
@@ -203,14 +203,14 @@ def _make_motion_presets():
                 cdf_bins_min=1,
                 cdf_bins_max=3,
             ),
-            "residual_hinge": rm.HingeMotion(
+            "residual_hinge": mogen.HingeMotion(
                 vel_range=(0.1, 5.0),
                 keyframe_interval=(0.05, 0.4),
                 randomized_interpolation=True,
                 cdf_bins_min=1,
                 cdf_bins_max=3,
             ),
-            "free": rm.FreeMotion(
+            "free": mogen.FreeMotion(
                 ang_vel_range=(0.1, PI),
                 keyframe_interval=(0.4, 1.1),
                 translation="track",
@@ -222,7 +222,7 @@ def _make_motion_presets():
                 cdf_bins_min=1,
                 cdf_bins_max=3,
             ),
-            "cor_slide": rm.HingeMotion(
+            "cor_slide": mogen.HingeMotion(
                 vel_range=(0.00001, 0.5),
                 pos_range=(-0.4, 0.4),
                 keyframe_interval=(0.2, 2.0),
@@ -234,20 +234,20 @@ def _make_motion_presets():
             ),
         },
         "hinUndHer": {
-            "hinge": rm.HingeMotion(
+            "hinge": mogen.HingeMotion(
                 vel_range=(0.1, 3.0),
                 keyframe_interval=(0.3, 1.5),
                 delta_ang_min=0.5,
                 randomized_interpolation=True,
                 cdf_bins_min=5,
             ),
-            "residual_hinge": rm.HingeMotion(
+            "residual_hinge": mogen.HingeMotion(
                 vel_range=(0.1, 5.0),
                 keyframe_interval=(0.05, 0.4),
                 randomized_interpolation=True,
                 cdf_bins_min=5,
             ),
-            "free": rm.FreeMotion(
+            "free": mogen.FreeMotion(
                 ang_vel_range=(0.1, 3.0),
                 keyframe_interval=(0.3, 1.5),
                 translation="track",
@@ -257,7 +257,7 @@ def _make_motion_presets():
                 randomized_interpolation=True,
                 cdf_bins_min=5,
             ),
-            "cor_slide": rm.HingeMotion(
+            "cor_slide": mogen.HingeMotion(
                 vel_range=(0.00001, 0.5),
                 pos_range=(-0.4, 0.4),
                 keyframe_interval=(0.2, 2.0),
@@ -278,7 +278,7 @@ def _build_motion_dict(preset, model):
         if typ == "free":
             motion[name] = free_cfg
         elif typ == "ball" and name == "root_ball":
-            motion[name] = rm.BallMotion(
+            motion[name] = mogen.BallMotion(
                 ang_vel_range=free_cfg.ang_vel_range,
                 keyframe_interval=free_cfg.keyframe_interval,
                 delta_ang_min=free_cfg.delta_ang_min,
@@ -288,7 +288,7 @@ def _build_motion_dict(preset, model):
                 cdf_bins_max=free_cfg.cdf_bins_max,
             )
         elif typ == "slide" and name.startswith("root_"):
-            motion[name] = rm.HingeMotion(
+            motion[name] = mogen.HingeMotion(
                 vel_range=free_cfg.lin_vel_range,
                 pos_range=free_cfg.pos_range,
                 keyframe_interval=free_cfg.keyframe_interval,
@@ -597,15 +597,15 @@ def _generate_one(
 
     # Build model (use smaller physics timestep when substeps > 1)
     xml = build_chain_xml(anchor_idx, dt_phys, body_positions, hinge_dampings, joint_axes, imu_stiffness_damping=imu_sd)
-    model = rm.Model(xml)
+    model = mogen.Model(xml)
 
     # Motion config
     preset = motion_presets[config_name]
     motion = _build_motion_dict(preset, model)
 
     # Generate reference trajectory at output rate
-    sensors = rm.SensorConfig(imus=IMUS)
-    control = rm.ControlConfig(kinematic=False, substeps=substeps)
+    sensors = mogen.SensorConfig(imus=IMUS)
+    control = mogen.ControlConfig(kinematic=False, substeps=substeps)
     joint_info = _extract_joint_info(model.mj_model)
     duration = n_timesteps * dt
     q_ref = generate_q_ref(motion, joint_info, duration, dt, rng)

@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
-import mogen as rm
+import mogen
 
 PENDULUM_XML = """
 <mujoco>
@@ -30,10 +30,10 @@ PENDULUM_XML = """
 </mujoco>
 """
 
-model = rm.Model(PENDULUM_XML)
-motion = rm.uniform_motion(model)
-sensors = rm.SensorConfig(imus=["link1"], contact_forces=True)
-gen = rm.Generator(model, motion=motion, sensors=sensors)
+model = mogen.Model(PENDULUM_XML)
+motion = mogen.uniform_motion(model)
+sensors = mogen.SensorConfig(imus=["link1"], contact_forces=True)
+gen = mogen.Generator(model, motion=motion, sensors=sensors)
 
 # %% [markdown]
 """
@@ -52,7 +52,7 @@ with tempfile.TemporaryDirectory() as tmpdir:
     print(f"File size: {path.stat().st_size / 1024:.1f} KB")
 
     # Load
-    loaded = rm.Dataset.load(path)
+    loaded = mogen.Dataset.load(path)
     print(f"Loaded {len(loaded)} trajectories")
 
     # Verify arrays match within float32 tolerance
@@ -74,13 +74,13 @@ from a saved file.
 with tempfile.TemporaryDirectory() as tmpdir:
     path = Path(tmpdir) / "with_xml.h5"
     dataset.save(path)
-    loaded = rm.Dataset.load(path)
+    loaded = mogen.Dataset.load(path)
 
     print(f"model_xml present: {loaded.model_xml is not None}")
     print(f"XML starts with: {loaded.model_xml[:50].strip()!r}...")
 
     # Reconstruct the model from the saved XML
-    recovered_model = rm.Model(loaded.model_xml)
+    recovered_model = mogen.Model(loaded.model_xml)
     print(f"Recovered model — joints: {recovered_model.joints}, nq={recovered_model.nq}")
 
 # %% [markdown]
@@ -116,7 +116,7 @@ with tempfile.TemporaryDirectory() as tmpdir:
     h5_files = sorted(folder.glob("*.h5"))
     print(f"\nSaved to folder: {len(h5_files)} files")
     for f in h5_files:
-        ds = rm.Dataset.load(f)
+        ds = mogen.Dataset.load(f)
         print(f"  {f.name}: {len(ds)} trajectories, {f.stat().st_size / 1024:.1f} KB")
 
 # %% [markdown]

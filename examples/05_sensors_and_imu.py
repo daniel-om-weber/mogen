@@ -9,7 +9,7 @@ generated trajectories.
 
 # %%
 import numpy as np
-import mogen as rm
+import mogen
 
 PENDULUM_XML = """
 <mujoco>
@@ -27,7 +27,7 @@ PENDULUM_XML = """
 </mujoco>
 """
 
-model = rm.Model(PENDULUM_XML)
+model = mogen.Model(PENDULUM_XML)
 model.add_ground(z=0.0)
 model.add_contact_geom("link2", shape="sphere", size=(0.02,))
 
@@ -42,15 +42,15 @@ model.add_contact_geom("link2", shape="sphere", size=(0.02,))
 """
 
 # %%
-sensors = rm.SensorConfig(
+sensors = mogen.SensorConfig(
     imus=["link1", "link2"],
     contact_forces=True,
     body_positions=True,
     body_orientations=True,
 )
 
-motion = rm.uniform_motion(model, vel_range=(0.5, 2.0))
-gen = rm.Generator(model, motion=motion, sensors=sensors)
+motion = mogen.uniform_motion(model, vel_range=(0.5, 2.0))
+gen = mogen.Generator(model, motion=motion, sensors=sensors)
 dataset = gen.generate(n=2, duration=5.0, seed=42)
 traj = dataset[0]
 

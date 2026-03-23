@@ -8,7 +8,7 @@ and contact exclusions.
 """
 
 # %%
-import mogen as rm
+import mogen
 
 PENDULUM_WITH_FOOT_XML = """
 <mujoco>
@@ -29,7 +29,7 @@ PENDULUM_WITH_FOOT_XML = """
 </mujoco>
 """
 
-model = rm.Model(PENDULUM_WITH_FOOT_XML)
+model = mogen.Model(PENDULUM_WITH_FOOT_XML)
 
 # %%
 # Inspect model structure
@@ -69,7 +69,7 @@ print("Excluded link1 <-> link2 contact")
 # %%
 # Method chaining: build a fresh model in one expression
 model2 = (
-    rm.Model(PENDULUM_WITH_FOOT_XML)
+    mogen.Model(PENDULUM_WITH_FOOT_XML)
     .add_ground(z=-0.1)
     .add_contact_geom("foot", shape="sphere", size=(0.03,))
     .add_obstacle(shape="box", size=(0.2, 0.2, 0.05), pos=(0.0, 0.0, 0.3))
@@ -80,7 +80,7 @@ print(f"\nChained model — geoms: {model2.mj_model.ngeom}")
 
 # %%
 # Generate a short trajectory to confirm the model works
-motion = rm.uniform_motion(model2)
-gen = rm.Generator(model2, motion=motion)
+motion = mogen.uniform_motion(model2)
+gen = mogen.Generator(model2, motion=motion)
 dataset = gen.generate(n=1, duration=2.0)
 print(f"Trajectory shape: q={dataset[0].q.shape}")

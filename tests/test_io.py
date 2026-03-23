@@ -1,21 +1,21 @@
 import numpy as np
 
-import mogen as rm
+import mogen
 from conftest import PENDULUM_XML
 
 
 def test_save_load_roundtrip(tmp_path):
-    model = rm.Model(PENDULUM_XML)
-    motion = rm.uniform_motion(model)
-    sensors = rm.SensorConfig(imus=["link1"], contact_forces=True)
+    model = mogen.Model(PENDULUM_XML)
+    motion = mogen.uniform_motion(model)
+    sensors = mogen.SensorConfig(imus=["link1"], contact_forces=True)
 
-    gen = rm.Generator(model, motion=motion, sensors=sensors)
+    gen = mogen.Generator(model, motion=motion, sensors=sensors)
     dataset = gen.generate(n=2, duration=1.0, seed=42)
 
     path = tmp_path / "test_dataset.h5"
     dataset.save(path)
 
-    loaded = rm.Dataset.load(path)
+    loaded = mogen.Dataset.load(path)
 
     assert len(loaded) == 2
 

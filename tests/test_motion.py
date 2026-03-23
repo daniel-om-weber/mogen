@@ -1,10 +1,10 @@
 import pytest
 
-import mogen as rm
+import mogen
 
 
 def test_hinge_motion_defaults():
-    m = rm.HingeMotion()
+    m = mogen.HingeMotion()
     assert m.vel_range == (0.2, 3.0)
     assert m.standstill_prob == 0.0
     assert m.delta_ang_min == 0.0
@@ -17,54 +17,54 @@ def test_hinge_motion_defaults():
 
 
 def test_ball_motion_defaults():
-    m = rm.BallMotion()
+    m = mogen.BallMotion()
     assert m.ang_vel_range == (0.2, 2.0)
     assert m.delta_ang_min == 0.0
     assert m.randomized_interpolation is False
 
 
 def test_free_motion_defaults():
-    m = rm.FreeMotion()
+    m = mogen.FreeMotion()
     assert m.delta_ang_min == 0.0
     assert m.randomized_interpolation is False
     assert m.cdf_bins_min == 5
 
 
 def test_free_motion_physics():
-    m = rm.FreeMotion(translation="physics")
+    m = mogen.FreeMotion(translation="physics")
     assert m.translation == "physics"
 
 
 def test_free_motion_track_requires_lin_vel():
     with pytest.raises(ValueError, match="lin_vel_range must be set"):
-        rm.FreeMotion(translation="track")
+        mogen.FreeMotion(translation="track")
 
 
 def test_free_motion_track_ok():
-    m = rm.FreeMotion(translation="track", lin_vel_range=(0.1, 1.0))
+    m = mogen.FreeMotion(translation="track", lin_vel_range=(0.1, 1.0))
     assert m.lin_vel_range == (0.1, 1.0)
 
 
 def test_free_motion_invalid_translation():
     with pytest.raises(ValueError, match="translation must be"):
-        rm.FreeMotion(translation="invalid")
+        mogen.FreeMotion(translation="invalid")
 
 
 def test_uniform_motion(pendulum_xml):
-    model = rm.Model(pendulum_xml)
-    motion = rm.uniform_motion(model, vel_range=(0.5, 3.0))
+    model = mogen.Model(pendulum_xml)
+    motion = mogen.uniform_motion(model, vel_range=(0.5, 3.0))
     assert set(motion.keys()) == {"j1", "j2"}
-    assert isinstance(motion["j1"], rm.HingeMotion)
+    assert isinstance(motion["j1"], mogen.HingeMotion)
     assert motion["j1"].vel_range == (0.5, 3.0)
 
 
 def test_group_motion(pendulum_xml):
-    model = rm.Model(pendulum_xml)
-    motion = rm.group_motion(model, {"j*": rm.HingeMotion(vel_range=(1.0, 2.0))})
+    model = mogen.Model(pendulum_xml)
+    motion = mogen.group_motion(model, {"j*": mogen.HingeMotion(vel_range=(1.0, 2.0))})
     assert set(motion.keys()) == {"j1", "j2"}
 
 
 def test_group_motion_unmatched(pendulum_xml):
-    model = rm.Model(pendulum_xml)
+    model = mogen.Model(pendulum_xml)
     with pytest.raises(ValueError, match="not matched"):
-        rm.group_motion(model, {"j1": rm.HingeMotion()})
+        mogen.group_motion(model, {"j1": mogen.HingeMotion()})

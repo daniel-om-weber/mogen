@@ -1,15 +1,15 @@
 import numpy as np
 
-import mogen as rm
+import mogen
 from conftest import PENDULUM_XML
 
 
 def test_generator_basic():
-    model = rm.Model(PENDULUM_XML)
-    motion = rm.uniform_motion(model, vel_range=(0.5, 3.0))
-    sensors = rm.SensorConfig(imus=["link1"])
+    model = mogen.Model(PENDULUM_XML)
+    motion = mogen.uniform_motion(model, vel_range=(0.5, 3.0))
+    sensors = mogen.SensorConfig(imus=["link1"])
 
-    gen = rm.Generator(model, motion=motion, sensors=sensors)
+    gen = mogen.Generator(model, motion=motion, sensors=sensors)
     dataset = gen.generate(n=2, duration=2.0, seed=42)
 
     assert len(dataset) == 2
@@ -23,10 +23,10 @@ def test_generator_basic():
 
 
 def test_generator_deterministic():
-    model = rm.Model(PENDULUM_XML)
-    motion = rm.uniform_motion(model)
+    model = mogen.Model(PENDULUM_XML)
+    motion = mogen.uniform_motion(model)
 
-    gen = rm.Generator(model, motion=motion)
+    gen = mogen.Generator(model, motion=motion)
     d1 = gen.generate(n=1, duration=1.0, seed=123)
     d2 = gen.generate(n=1, duration=1.0, seed=123)
 
@@ -34,9 +34,9 @@ def test_generator_deterministic():
 
 
 def test_generator_batches():
-    model = rm.Model(PENDULUM_XML)
-    motion = rm.uniform_motion(model)
-    gen = rm.Generator(model, motion=motion)
+    model = mogen.Model(PENDULUM_XML)
+    motion = mogen.uniform_motion(model)
+    gen = mogen.Generator(model, motion=motion)
 
     batches = list(gen.batches(n=5, batch_size=2, duration=1.0, seed=0))
     assert len(batches) == 3  # 2 + 2 + 1
