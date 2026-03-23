@@ -719,7 +719,6 @@ def _generate_quaternion_trajectory(
     ang_vel_max: float = 2.0,
     t_min: float = 0.3,
     t_max: float = 1.5,
-    max_iter: int = 10,
     standstill_prob: float = 0.0,
     standstill_t_min: float = 0.5,
     standstill_t_max: float = 5.0,
@@ -731,16 +730,29 @@ def _generate_quaternion_trajectory(
 ) -> np.ndarray:
     """Generate a random quaternion trajectory using keyframe + SLERP.
 
-    Uses uniform SO(3) sampling for keyframes and SLERP interpolation
-    with cosine-warped (or CDF-warped) parameter for smooth motion.
+    Generates keyframes by constructive sampling: each keyframe is a random
+    rotation (random axis, constrained angle) composed with the previous
+    orientation. This is a random walk on SO(3) that converges to the Haar
+    measure. Keyframes are interpolated using SLERP with cosine easing.
+
+    The ang_vel_min/max parameters specify per-axis angular velocity, matching
+    ring's convention for free/spherical joints. Internally, the geodesic
+    velocity constraint is scaled by sqrt(3) to account for the fact that
+    composing 3 independent axis rotations yields a higher total rotation rate.
 
     Returns:
         Array of shape (T, 4) with [w, x, y, z] quaternions.
     """
+    # Scale velocity constraint: user specifies per-axis velocity (ring
+    # convention), but we constrain geodesic velocity. Three independent axes
+    # at velocity v each compose to geodesic velocity ~ sqrt(3)*v.
+    _AXIS_TO_GEODESIC = _MATH_SQRT(3.0)
+    ang_vel_min = ang_vel_min * _AXIS_TO_GEODESIC
+    ang_vel_max = ang_vel_max * _AXIS_TO_GEODESIC
+
     m_sqrt = _MATH_SQRT
     m_sin = _MATH_SIN
     m_cos = _MATH_COS
-    m_acos = _MATH_ACOS
     TWO_PI = _TWO_PI
     _rng_random = rng.random
     _rng_uniform = rng.uniform
@@ -768,59 +780,36 @@ def _generate_quaternion_trajectory(
             delta_t = _rng_uniform(standstill_t_min, standstill_t_max)
             nw, nx, ny, nz = cw, cx, cy, cz
         else:
-            found = False
-            for _ in range(max_iter):
-                delta_t = _rng_uniform(t_min, t_max)
-
-                # Inline _random_unit_quaternion
-                u = rng.uniform(0, 1, 3)
-                u0, u1, u2 = float(u[0]), float(u[1]), float(u[2])
-                s0 = m_sqrt(1.0 - u0)
-                s1 = m_sqrt(u0)
-                a1 = TWO_PI * u1
-                a2 = TWO_PI * u2
-                nw = s0 * m_sin(a1)
-                nx = s0 * m_cos(a1)
-                ny = s1 * m_sin(a2)
-                nz = s1 * m_cos(a2)
-
-                # Inline _geodesic_angle
-                dot = abs(cw * nw + cx * nx + cy * ny + cz * nz)
-                if dot > 1.0:
-                    dot = 1.0
-                angle = 2.0 * m_acos(dot)
-                ang_vel = angle / delta_t
-
-                if (delta_ang_min <= angle <= delta_ang_max
-                        and ang_vel_min <= ang_vel <= ang_vel_max):
-                    found = True
-                    break
-
-            if not found:
-                # Fallback: small rotation around a random axis
-                delta_t = _rng_uniform(t_min, t_max)
-                angle = ang_vel_min * delta_t
-                axis = rng.standard_normal(3)
-                ax0, ax1, ax2 = float(axis[0]), float(axis[1]), float(axis[2])
-                inv_norm = 1.0 / (m_sqrt(ax0 * ax0 + ax1 * ax1 + ax2 * ax2) + 1e-10)
-                ax0 *= inv_norm
-                ax1 *= inv_norm
-                ax2 *= inv_norm
-                half = angle / 2.0
-                ch = m_cos(half)
-                sh = m_sin(half)
-                dw, dx, dy, dz = ch, sh * ax0, sh * ax1, sh * ax2
-                # Inline _qmul(q_delta, q_cur)
-                nw = dw * cw - dx * cx - dy * cy - dz * cz
-                nx = dw * cx + dx * cw + dy * cz - dz * cy
-                ny = dw * cy - dx * cz + dy * cw + dz * cx
-                nz = dw * cz + dx * cy - dy * cx + dz * cw
-                # Normalize
-                inv_n = 1.0 / m_sqrt(nw * nw + nx * nx + ny * ny + nz * nz)
-                nw *= inv_n
-                nx *= inv_n
-                ny *= inv_n
-                nz *= inv_n
+            # Constructive sampling: random axis + constrained angle
+            delta_t = _rng_uniform(t_min, t_max)
+            angle = _rng_uniform(ang_vel_min, ang_vel_max) * delta_t
+            # Clamp to delta_ang bounds
+            if angle < delta_ang_min:
+                angle = delta_ang_min
+            elif angle > delta_ang_max:
+                angle = delta_ang_max
+            # Random rotation axis (uniform on S^2)
+            axis = rng.standard_normal(3)
+            ax0, ax1, ax2 = float(axis[0]), float(axis[1]), float(axis[2])
+            inv_norm = 1.0 / (m_sqrt(ax0 * ax0 + ax1 * ax1 + ax2 * ax2) + 1e-10)
+            ax0 *= inv_norm
+            ax1 *= inv_norm
+            ax2 *= inv_norm
+            half = angle / 2.0
+            ch = m_cos(half)
+            sh = m_sin(half)
+            dw, dx, dy, dz = ch, sh * ax0, sh * ax1, sh * ax2
+            # Inline _qmul(q_delta, q_cur)
+            nw = dw * cw - dx * cx - dy * cy - dz * cz
+            nx = dw * cx + dx * cw + dy * cz - dz * cy
+            ny = dw * cy - dx * cz + dy * cw + dz * cx
+            nz = dw * cz + dx * cy - dy * cx + dz * cw
+            # Normalize
+            inv_n = 1.0 / m_sqrt(nw * nw + nx * nx + ny * ny + nz * nz)
+            nw *= inv_n
+            nx *= inv_n
+            ny *= inv_n
+            nz *= inv_n
 
         t_elapsed += delta_t
         cw, cx, cy, cz = nw, nx, ny, nz
