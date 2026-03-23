@@ -19,7 +19,7 @@ from tqdm import tqdm
 
 import rcmg_mujoco as rm
 from rcmg_mujoco.generator import _extract_joint_info
-from rcmg_mujoco.sensors import compute_sensors
+from sensors import compute_sensors
 from rcmg_mujoco.simulate import simulate
 from rcmg_mujoco.trajectory import generate_q_ref
 

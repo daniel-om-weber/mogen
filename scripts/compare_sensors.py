@@ -24,7 +24,7 @@ from ring.algorithms.sensors import accelerometer as ring_accelerometer
 from ring.algorithms.sensors import gyroscope as ring_gyroscope
 from ring.base import Transform
 
-from rcmg_mujoco.sensors import _accelerometer, _gyroscope
+from sensors import _accelerometer, _gyroscope
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
