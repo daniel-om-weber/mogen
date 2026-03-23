@@ -683,33 +683,3 @@ def _slerp_interpolate(
 
 def _wrap_to_pi(phi: np.ndarray) -> np.ndarray:
     return (phi + np.pi) % (2 * np.pi) - np.pi
-
-
-def _euler_to_quat(angles: np.ndarray) -> np.ndarray:
-    """Convert ZYX intrinsic Euler angles to quaternion [w, x, y, z].
-
-    Args:
-        angles: Array of shape (N, 3) with [z, y, x] Euler angles.
-
-    Returns:
-        Array of shape (N, 4) with [w, x, y, z] quaternions.
-    """
-    # ZYX intrinsic: R = Rz * Ry * Rx
-    z, y, x = angles[:, 0], angles[:, 1], angles[:, 2]
-
-    cx, sx = np.cos(x / 2), np.sin(x / 2)
-    cy, sy = np.cos(y / 2), np.sin(y / 2)
-    cz, sz = np.cos(z / 2), np.sin(z / 2)
-
-    # q = qz * qy * qx (intrinsic ZYX)
-    w = cz * cy * cx + sz * sy * sx
-    qx = cz * cy * sx - sz * sy * cx
-    qy = cz * sy * cx + sz * cy * sx
-    qz = sz * cy * cx - cz * sy * sx
-
-    quats = np.stack([w, qx, qy, qz], axis=-1)
-
-    norms = np.linalg.norm(quats, axis=-1, keepdims=True)
-    quats = quats / np.where(norms == 0, 1.0, norms)
-
-    return quats

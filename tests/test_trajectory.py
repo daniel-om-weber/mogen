@@ -4,7 +4,6 @@ from rcmg_mujoco.trajectory import (
     _biject_alpha,
     _cdf_cos_interpolate,
     _cos_interpolate,
-    _euler_to_quat,
     _generate_angle_trajectory,
     _generate_cdf,
     _generate_position_trajectory,
@@ -28,20 +27,6 @@ def test_cos_interpolate():
     np.testing.assert_allclose(result[0], 0.0, atol=1e-6)
     np.testing.assert_allclose(result[-1], 0.0, atol=1e-6)
     assert np.max(result) <= 1.0 + 1e-6
-
-
-def test_euler_to_quat_identity():
-    angles = np.array([[0.0, 0.0, 0.0]])
-    q = _euler_to_quat(angles)
-    np.testing.assert_allclose(q[0], [1, 0, 0, 0], atol=1e-10)
-
-
-def test_euler_to_quat_unit_norm():
-    rng = np.random.default_rng(42)
-    angles = rng.uniform(-np.pi, np.pi, (100, 3))
-    q = _euler_to_quat(angles)
-    norms = np.linalg.norm(q, axis=-1)
-    np.testing.assert_allclose(norms, 1.0, atol=1e-10)
 
 
 def test_angle_trajectory_shape():

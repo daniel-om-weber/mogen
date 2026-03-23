@@ -7,7 +7,7 @@ from conftest import PENDULUM_XML
 def test_generator_basic():
     model = rm.Model(PENDULUM_XML)
     motion = rm.uniform_motion(model, vel_range=(0.5, 3.0))
-    sensors = rm.SensorConfig(imus=["link1"], joint_positions=True)
+    sensors = rm.SensorConfig(imus=["link1"])
 
     gen = rm.Generator(model, motion=motion, sensors=sensors)
     dataset = gen.generate(n=2, duration=2.0, seed=42)

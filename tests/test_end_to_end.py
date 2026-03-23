@@ -29,7 +29,7 @@ def test_end_to_end(tmp_path):
     model.add_contact_geom("foot", "sphere", size=(0.02,), pos=(0, 0, -0.5))
 
     motion = rm.uniform_motion(model, vel_range=(0.5, 3.0))
-    sensors = rm.SensorConfig(imus=["link1"], joint_positions=True, contact_forces=True)
+    sensors = rm.SensorConfig(imus=["link1"], contact_forces=True)
 
     gen = rm.Generator(model, motion=motion, sensors=sensors)
     dataset = gen.generate(n=5, duration=5.0, seed=42)

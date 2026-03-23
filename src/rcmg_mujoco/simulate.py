@@ -141,8 +141,8 @@ def simulate(
         or sensors.body_orientations
         or len(sensors.imus) > 0
     )
-    body_pos_rec = np.zeros((T, nbody, 3)) if need_body_transforms or sensors.body_positions else None
-    body_quat_rec = np.zeros((T, nbody, 4)) if need_body_transforms or sensors.body_orientations else None
+    body_pos_rec = np.zeros((T, nbody, 3)) if need_body_transforms else None
+    body_quat_rec = np.zeros((T, nbody, 4)) if need_body_transforms else None
 
     contact_rec = (
         np.zeros((T, nbody, 6)) if sensors.contact_forces else None

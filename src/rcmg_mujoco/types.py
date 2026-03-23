@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
 
 import h5py
 import numpy as np
@@ -11,8 +10,6 @@ import numpy as np
 @dataclass
 class SensorConfig:
     imus: list[str] = field(default_factory=list)
-    joint_positions: bool = False
-    joint_velocities: bool = False
     contact_forces: bool = False
     body_positions: bool = False
     body_orientations: bool = False
