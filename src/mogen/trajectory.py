@@ -380,7 +380,6 @@ def _generate_angle_trajectory(
 
     result = _beta_interpolate(t_grid, kf_times, kf_values, rng, ab_range, asymmetry_prob)
 
-    result = _wrap_to_pi(result)
     return result
 
 
