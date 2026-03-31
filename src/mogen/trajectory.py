@@ -473,19 +473,22 @@ def _generate_position_trajectory(
 _BETA_CDF_N = 256
 
 
-def _build_beta_cdf(a: float, b: float, n: int = _BETA_CDF_N) -> np.ndarray:
+def _build_beta_cdf(a, b, n: int = _BETA_CDF_N) -> np.ndarray:
     """Compute Beta(a, b) CDF lookup table via numerical integration.
 
-    Returns array of shape (n,) with cdf[0]=0, cdf[-1]=1.
+    Accepts scalar or array a/b for batched computation.
+    Returns shape (n,) for scalars, (S, n) for arrays of length S.
     """
     x = np.linspace(0.0, 1.0, n)
     x_mid = 0.5 * (x[:-1] + x[1:])
+    a = np.asarray(a)[..., None]
+    b = np.asarray(b)[..., None]
     log_pdf = (a - 1.0) * np.log(x_mid + 1e-30) + (b - 1.0) * np.log(1.0 - x_mid + 1e-30)
-    log_pdf -= log_pdf.max()
+    log_pdf -= log_pdf.max(axis=-1, keepdims=True)
     pdf_mid = np.exp(log_pdf)
-    cdf = np.zeros(n)
-    cdf[1:] = np.cumsum(pdf_mid)
-    cdf /= cdf[-1]
+    cdf = np.zeros(pdf_mid.shape[:-1] + (n,))
+    cdf[..., 1:] = np.cumsum(pdf_mid, axis=-1)
+    cdf /= cdf[..., -1:]
     return cdf
 
 
@@ -499,20 +502,13 @@ def _build_beta_cdfs_for_segments(
 
     Returns array of shape (n_segments, _BETA_CDF_N).
     """
-    n = _BETA_CDF_N
     log_lo = math.log(ab_range[0])
     log_hi = math.log(ab_range[1])
-    tables = np.zeros((n_segments, n))
-
-    for s in range(n_segments):
-        a = math.exp(rng.uniform(log_lo, log_hi))
-        if rng.random() < asymmetry_prob:
-            b = math.exp(rng.uniform(log_lo, log_hi))
-        else:
-            b = a
-        tables[s] = _build_beta_cdf(a, b, n)
-
-    return tables
+    a = np.exp(rng.uniform(log_lo, log_hi, size=n_segments))
+    b = a.copy()
+    asym_mask = rng.random(n_segments) < asymmetry_prob
+    b[asym_mask] = np.exp(rng.uniform(log_lo, log_hi, size=asym_mask.sum()))
+    return _build_beta_cdf(a, b)
 
 
 def _warp_alpha_beta(
