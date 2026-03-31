@@ -170,6 +170,26 @@ def simulate(
                 "gyr": np.zeros((T, 3)),
             }
 
+    # Precompute index arrays for the simulation loop
+    ctrl_all = q_ref[:, ctrl_qpos_map] if len(ctrl_qpos_map) > 0 else None
+    ball_flat_idx = (
+        np.concatenate([np.arange(bj["qpos_adr"], bj["qpos_adr"] + 4) for bj in ball_joints])
+        if ball_joints else None
+    )
+    if has_native_sensors:
+        _imu_names = list(imu_sensor_map.keys())
+        _n_imus = len(_imu_names)
+        _imu_acc_idx = np.concatenate([
+            np.arange(imu_sensor_map[n]["acc_adr"], imu_sensor_map[n]["acc_adr"] + 3)
+            for n in _imu_names
+        ])
+        _imu_gyr_idx = np.concatenate([
+            np.arange(imu_sensor_map[n]["gyr_adr"], imu_sensor_map[n]["gyr_adr"] + 3)
+            for n in _imu_names
+        ])
+        _imu_acc_rec = np.zeros((T, _n_imus, 3))
+        _imu_gyr_rec = np.zeros((T, _n_imus, 3))
+
     # Set initial state from q_ref
     mj_data.qpos[:] = q_ref[0]
     mujoco.mj_forward(mj_model, mj_data)
@@ -190,8 +210,8 @@ def simulate(
     else:
         for t in range(T):
             # Set actuator targets from q_ref
-            if len(ctrl_qpos_map) > 0:
-                mj_data.ctrl[:] = q_ref[t, ctrl_qpos_map]
+            if ctrl_all is not None:
+                mj_data.ctrl[:] = ctrl_all[t]
 
             # Free joints: explicit PD via qfrc_applied
             for fj in free_joints:
@@ -215,28 +235,31 @@ def simulate(
                 )
 
             # Ball joints: implicit spring/damper via qpos_spring
-            for bj in ball_joints:
-                adr = bj["qpos_adr"]
-                mj_model.qpos_spring[adr:adr + 4] = q_ref[t, adr:adr + 4]
+            if ball_flat_idx is not None:
+                mj_model.qpos_spring[ball_flat_idx] = q_ref[t, ball_flat_idx]
 
             for _ in range(control.substeps):
                 mujoco.mj_step(mj_model, mj_data)
 
             time_rec[t] = mj_data.time
-            q_rec[t] = mj_data.qpos.copy()
-            qd_rec[t] = mj_data.qvel.copy()
+            q_rec[t] = mj_data.qpos
+            qd_rec[t] = mj_data.qvel
 
             if body_pos_rec is not None:
-                body_pos_rec[t] = mj_data.xpos.copy()
+                body_pos_rec[t] = mj_data.xpos
             if body_quat_rec is not None:
-                body_quat_rec[t] = mj_data.xquat.copy()
+                body_quat_rec[t] = mj_data.xquat
             if contact_rec is not None:
-                contact_rec[t] = mj_data.cfrc_ext.copy()
+                contact_rec[t] = mj_data.cfrc_ext
             if has_native_sensors:
                 sd = mj_data.sensordata
-                for imu_name, addrs in imu_sensor_map.items():
-                    imu_rec[imu_name]["acc"][t] = sd[addrs["acc_adr"]:addrs["acc_adr"] + 3]
-                    imu_rec[imu_name]["gyr"][t] = sd[addrs["gyr_adr"]:addrs["gyr_adr"] + 3]
+                _imu_acc_rec[t] = sd[_imu_acc_idx].reshape(_n_imus, 3)
+                _imu_gyr_rec[t] = sd[_imu_gyr_idx].reshape(_n_imus, 3)
+
+    # Reconstruct per-IMU dict from contiguous recording arrays
+    if has_native_sensors:
+        for i, name in enumerate(_imu_names):
+            imu_rec[name] = {"acc": _imu_acc_rec[:, i], "gyr": _imu_gyr_rec[:, i]}
 
     # Build body dicts
     body_pos_dict = None
