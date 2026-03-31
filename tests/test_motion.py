@@ -11,23 +11,23 @@ def test_hinge_motion_defaults():
     assert m.delta_ang_max == pytest.approx(2 * 3.141592653589793)
     assert m.range_of_motion is True
     assert m.range_of_motion_method == "uniform"
-    assert m.randomized_interpolation is False
-    assert m.cdf_bins_min == 5
-    assert m.cdf_bins_max is None
+    assert m.beta_ab_range == (2.0, 2.0)
+    assert m.beta_asymmetry_prob == 0.0
+    assert m.standstill_log_normal is None
 
 
 def test_ball_motion_defaults():
     m = mogen.BallMotion()
     assert m.ang_vel_range == (0.2, 2.0)
     assert m.delta_ang_min == 0.0
-    assert m.randomized_interpolation is False
+    assert m.beta_ab_range == (2.0, 2.0)
 
 
 def test_free_motion_defaults():
     m = mogen.FreeMotion()
     assert m.delta_ang_min == 0.0
-    assert m.randomized_interpolation is False
-    assert m.cdf_bins_min == 5
+    assert m.beta_ab_range == (2.0, 2.0)
+    assert m.standstill_log_normal is None
 
 
 def test_free_motion_physics():

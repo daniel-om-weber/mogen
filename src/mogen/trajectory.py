@@ -13,6 +13,19 @@ _MATH_ACOS = math.acos
 _MATH_SQRT = math.sqrt
 _MATH_SIN = math.sin
 _MATH_COS = math.cos
+_MATH_LOG = math.log
+
+
+def _sample_standstill_duration(
+    rng, t_min: float, t_max: float,
+    log_normal: tuple[float, float] | None,
+) -> float:
+    """Sample a standstill duration, either uniform or log-normal."""
+    if log_normal is not None:
+        center, sigma = log_normal
+        val = float(np.clip(np.exp(rng.normal(_MATH_LOG(center), sigma)), t_min, t_max))
+        return val
+    return float(rng.uniform(t_min, t_max))
 
 
 def generate_q_ref(
@@ -68,11 +81,11 @@ def generate_q_ref(
                 standstill_prob=cfg.standstill_prob,
                 standstill_t_min=cfg.standstill_duration[0],
                 standstill_t_max=cfg.standstill_duration[1],
+                standstill_log_normal=cfg.standstill_log_normal,
                 delta_ang_min=cfg.delta_ang_min,
                 delta_ang_max=cfg.delta_ang_max,
-                randomized_interpolation=cfg.randomized_interpolation,
-                cdf_bins_min=cfg.cdf_bins_min,
-                cdf_bins_max=cfg.cdf_bins_max,
+                ab_range=cfg.beta_ab_range,
+                asymmetry_prob=cfg.beta_asymmetry_prob,
             )
 
         elif typ == "free":
@@ -86,11 +99,11 @@ def generate_q_ref(
                 standstill_prob=cfg.standstill_prob,
                 standstill_t_min=cfg.standstill_duration[0],
                 standstill_t_max=cfg.standstill_duration[1],
+                standstill_log_normal=cfg.standstill_log_normal,
                 delta_ang_min=cfg.delta_ang_min,
                 delta_ang_max=cfg.delta_ang_max,
-                randomized_interpolation=cfg.randomized_interpolation,
-                cdf_bins_min=cfg.cdf_bins_min,
-                cdf_bins_max=cfg.cdf_bins_max,
+                ab_range=cfg.beta_ab_range,
+                asymmetry_prob=cfg.beta_asymmetry_prob,
             )
 
             # Translation
@@ -111,9 +124,9 @@ def generate_q_ref(
                             standstill_prob=cfg.standstill_prob,
                             standstill_t_min=cfg.standstill_duration[0],
                             standstill_t_max=cfg.standstill_duration[1],
-                            randomized_interpolation=cfg.randomized_interpolation,
-                            cdf_bins_min=cfg.cdf_bins_min,
-                            cdf_bins_max=cfg.cdf_bins_max,
+                            standstill_log_normal=cfg.standstill_log_normal,
+                            ab_range=cfg.beta_ab_range,
+                            asymmetry_prob=cfg.beta_asymmetry_prob,
                         )
                         for _ in range(3)
                     ],
@@ -148,14 +161,14 @@ def _generate_scalar_trajectory(
             standstill_prob=cfg.standstill_prob,
             standstill_t_min=cfg.standstill_duration[0],
             standstill_t_max=cfg.standstill_duration[1],
+            standstill_log_normal=cfg.standstill_log_normal,
             delta_ang_min=cfg.delta_ang_min,
             delta_ang_max=cfg.delta_ang_max,
             range_of_motion=cfg.range_of_motion,
             range_of_motion_method=cfg.range_of_motion_method,
             rom_halfsize=cfg.rom_halfsize,
-            randomized_interpolation=cfg.randomized_interpolation,
-            cdf_bins_min=cfg.cdf_bins_min,
-            cdf_bins_max=cfg.cdf_bins_max,
+            ab_range=cfg.beta_ab_range,
+            asymmetry_prob=cfg.beta_asymmetry_prob,
         )
     else:
         # slide joint
@@ -172,10 +185,10 @@ def _generate_scalar_trajectory(
             standstill_prob=cfg.standstill_prob,
             standstill_t_min=cfg.standstill_duration[0],
             standstill_t_max=cfg.standstill_duration[1],
+            standstill_log_normal=cfg.standstill_log_normal,
             initial_pos=cfg.initial_pos,
-            randomized_interpolation=cfg.randomized_interpolation,
-            cdf_bins_min=cfg.cdf_bins_min,
-            cdf_bins_max=cfg.cdf_bins_max,
+            ab_range=cfg.beta_ab_range,
+            asymmetry_prob=cfg.beta_asymmetry_prob,
         )
 
 
@@ -219,14 +232,14 @@ def _generate_angle_trajectory(
     standstill_prob: float = 0.0,
     standstill_t_min: float = 0.5,
     standstill_t_max: float = 5.0,
+    standstill_log_normal: tuple[float, float] | None = None,
     delta_ang_min: float = 0.0,
     delta_ang_max: float = 2 * np.pi,
     range_of_motion: bool = True,
     range_of_motion_method: str = "uniform",
     rom_halfsize: float = 2 * np.pi,
-    randomized_interpolation: bool = False,
-    cdf_bins_min: int = 5,
-    cdf_bins_max: int | None = None,
+    ab_range: tuple[float, float] = (2.0, 2.0),
+    asymmetry_prob: float = 0.0,
 ) -> np.ndarray:
     """Generate a random angle trajectory using keyframe + cosine interpolation.
 
@@ -271,7 +284,7 @@ def _generate_angle_trajectory(
 
     while t < duration:
         if standstill_prob > 0.0 and _rng_random() < standstill_prob:
-            delta_t = _rng_uniform(standstill_t_min, standstill_t_max)
+            delta_t = _sample_standstill_duration(rng, standstill_t_min, standstill_t_max, standstill_log_normal)
         else:
             found = False
             for _ in range(max_iter):
@@ -365,12 +378,7 @@ def _generate_angle_trajectory(
     N = round(duration / dt)
     t_grid = np.arange(N) * dt
 
-    if randomized_interpolation:
-        result = _cdf_cos_interpolate(
-            t_grid, kf_times, kf_values, rng, cdf_bins_min, cdf_bins_max
-        )
-    else:
-        result = _cos_interpolate(t_grid, kf_times, kf_values)
+    result = _beta_interpolate(t_grid, kf_times, kf_values, rng, ab_range, asymmetry_prob)
 
     result = _wrap_to_pi(result)
     return result
@@ -393,10 +401,10 @@ def _generate_position_trajectory(
     standstill_prob: float = 0.0,
     standstill_t_min: float = 0.5,
     standstill_t_max: float = 5.0,
+    standstill_log_normal: tuple[float, float] | None = None,
     initial_pos: float | None = None,
-    randomized_interpolation: bool = False,
-    cdf_bins_min: int = 5,
-    cdf_bins_max: int | None = None,
+    ab_range: tuple[float, float] = (2.0, 2.0),
+    asymmetry_prob: float = 0.0,
 ) -> np.ndarray:
     """Generate a random position trajectory with position bounds.
 
@@ -419,7 +427,7 @@ def _generate_position_trajectory(
 
     while t < duration:
         if standstill_prob > 0.0 and _rng_random() < standstill_prob:
-            delta_t = _rng_uniform(standstill_t_min, standstill_t_max)
+            delta_t = _sample_standstill_duration(rng, standstill_t_min, standstill_t_max, standstill_log_normal)
         else:
             delta_t = _rng_uniform(t_min, t_max)
 
@@ -458,164 +466,92 @@ def _generate_position_trajectory(
     N = round(duration / dt)
     t_grid = np.arange(N) * dt
 
-    if randomized_interpolation:
-        return _cdf_cos_interpolate(
-            t_grid, kf_times, kf_values, rng, cdf_bins_min, cdf_bins_max
-        )
-    else:
-        return _cos_interpolate(t_grid, kf_times, kf_values)
+    return _beta_interpolate(t_grid, kf_times, kf_values, rng, ab_range, asymmetry_prob)
 
 
-# ── Interpolation ────────────────────────────────────────────────────────────
+# ── Beta CDF interpolation ───────────────────────────────────────────────────
+
+_BETA_CDF_N = 256
 
 
-def _cos_interpolate(
-    t: np.ndarray, kf_times: np.ndarray, kf_values: np.ndarray
-) -> np.ndarray:
-    """Cosine interpolation between keyframes.
+def _build_beta_cdf(a: float, b: float, n: int = _BETA_CDF_N) -> np.ndarray:
+    """Compute Beta(a, b) CDF lookup table via numerical integration.
 
-    Port of ring's cosInterpolate.
+    Returns array of shape (n,) with cdf[0]=0, cdf[-1]=1.
     """
-    i = np.clip(np.searchsorted(kf_times, t, side="right"), 1, len(kf_times) - 1)
-    dx = kf_times[i] - kf_times[i - 1]
-    alpha = np.where(dx == 0, 0.0, (t - kf_times[i - 1]) / np.where(dx == 0, 1.0, dx))
-    alpha = np.clip(alpha, 0.0, 1.0)
-
-    x1 = kf_values[i - 1]
-    x2 = kf_values[i]
-    f = (x1 + x2) / 2 + (x1 - x2) / 2 * np.cos(alpha * _PI)
-
-    # Clamp beyond last keyframe
-    f = np.where(t > kf_times[-1], kf_values[-1], f)
-    return f
+    x = np.linspace(0.0, 1.0, n)
+    x_mid = 0.5 * (x[:-1] + x[1:])
+    log_pdf = (a - 1.0) * np.log(x_mid + 1e-30) + (b - 1.0) * np.log(1.0 - x_mid + 1e-30)
+    log_pdf -= log_pdf.max()
+    pdf_mid = np.exp(log_pdf)
+    cdf = np.zeros(n)
+    cdf[1:] = np.cumsum(pdf_mid)
+    cdf /= cdf[-1]
+    return cdf
 
 
-def _generate_cdf(
+def _build_beta_cdfs_for_segments(
     rng: np.random.Generator,
-    bins_min: int,
-    bins_max: int | None,
+    n_segments: int,
+    ab_range: tuple[float, float],
+    asymmetry_prob: float,
 ) -> np.ndarray:
-    """Generate a random monotonic CDF on [0, 1].
+    """Build per-segment Beta CDF tables.
 
-    Returns array of shape (n_bins + 1,) starting at 0.0 and ending at 1.0.
-    Port of ring's _generate_cdf.
+    Returns array of shape (n_segments, _BETA_CDF_N).
     """
-    if bins_max is None or bins_max == bins_min:
-        n_bins = bins_min
-    else:
-        n_bins = int(rng.integers(bins_min, bins_max + 1))
+    n = _BETA_CDF_N
+    log_lo = math.log(ab_range[0])
+    log_hi = math.log(ab_range[1])
+    tables = np.zeros((n_segments, n))
 
-    vals = rng.uniform(0.0, 1.0, size=n_bins)
-    # Manual cumsum + normalize for small arrays (avoids np.cumsum/concatenate overhead)
-    out = np.empty(n_bins + 1)
-    out[0] = 0.0
-    acc = 0.0
-    for i in range(n_bins):
-        acc += float(vals[i])
-        out[i + 1] = acc
-    inv_total = 1.0 / acc
-    for i in range(1, n_bins + 1):
-        out[i] *= inv_total
-    return out
+    for s in range(n_segments):
+        a = math.exp(rng.uniform(log_lo, log_hi))
+        if rng.random() < asymmetry_prob:
+            b = math.exp(rng.uniform(log_lo, log_hi))
+        else:
+            b = a
+        tables[s] = _build_beta_cdf(a, b, n)
+
+    return tables
 
 
-def _biject_alpha(alpha: np.ndarray, cdf: np.ndarray) -> np.ndarray:
-    """Remap alpha through a CDF using linear interpolation.
-
-    cdf is shape (n+1,) with cdf[0]=0, cdf[-1]=1.
-    The x-coordinates are evenly spaced on [0, 1].
-    """
-    n = len(cdf) - 1
-    cdf_x = np.linspace(0.0, 1.0, n + 1)
-    return np.interp(alpha, cdf_x, cdf)
-
-
-def _generate_and_pad_cdfs(rng, n_kf, bins_min, bins_max):
-    """Generate CDFs and return padded array + lengths for vectorized warp."""
-    max_possible = (bins_max if bins_max is not None else bins_min) + 1
-    # Pre-fill with 1.0 so padding is automatic
-    cdf_array = np.ones((n_kf, max_possible))
-    cdf_array[:, 0] = 0.0
-    cdf_nbins = np.empty(n_kf, dtype=np.intp)
-    fixed_bins = bins_max is None or bins_max == bins_min
-    _rng_integers = rng.integers
-    _rng_uniform = rng.uniform
-
-    for i in range(n_kf):
-        n_bins = bins_min if fixed_bins else int(_rng_integers(bins_min, bins_max + 1))
-        vals = _rng_uniform(0.0, 1.0, size=n_bins)
-        acc = 0.0
-        for j in range(n_bins):
-            acc += float(vals[j])
-            cdf_array[i, j + 1] = acc
-        inv_total = 1.0 / acc
-        for j in range(1, n_bins + 1):
-            cdf_array[i, j] *= inv_total
-        cdf_nbins[i] = n_bins
-
-    return cdf_array, cdf_nbins
-
-
-def _warp_alpha_vectorized(seg_idx, alpha, cdf_array, cdf_nbins):
-    """Fully vectorized CDF alpha warp using gathered indexing."""
-    # Gather per-timestep CDF and bin count
-    seg_cdf = cdf_array[seg_idx]       # (T, max_bins+1)
-    seg_nbins = cdf_nbins[seg_idx]     # (T,)
-
-    # Manual linear interpolation on evenly-spaced CDF x-coords
-    # scaled = alpha * n_bins gives the float index into the CDF
-    scaled = alpha * seg_nbins
-    idx = np.minimum(np.floor(scaled).astype(np.intp), seg_nbins - 1)
+def _warp_alpha_beta(
+    seg_idx: np.ndarray, alpha: np.ndarray, cdf_tables: np.ndarray
+) -> np.ndarray:
+    """Warp alpha through per-segment Beta CDF tables (vectorized)."""
+    n = cdf_tables.shape[1]
+    seg_cdf = cdf_tables[seg_idx]  # (T, n)
+    scaled = alpha * (n - 1)
+    idx = np.minimum(np.floor(scaled).astype(np.intp), n - 2)
     frac = scaled - idx
-
-    # Gather CDF values at idx and idx+1
-    T = len(alpha)
-    t_idx = np.arange(T)
+    t_idx = np.arange(len(alpha))
     y0 = seg_cdf[t_idx, idx]
     y1 = seg_cdf[t_idx, idx + 1]
-
     return y0 + frac * (y1 - y0)
 
 
-def _warp_alpha_segments(seg_idx, alpha, cdfs, n_kf):
-    """Warp alpha values per-segment using slice boundaries (not boolean masks)."""
-    warped = np.empty_like(alpha)
-    boundaries = np.searchsorted(seg_idx, np.arange(1, n_kf + 1))
-    for seg in range(1, n_kf):
-        start = boundaries[seg - 1]
-        end = boundaries[seg]
-        if start < end:
-            warped[start:end] = _biject_alpha(alpha[start:end], cdfs[seg])
-    return warped
-
-
-def _cdf_cos_interpolate(
+def _beta_interpolate(
     t: np.ndarray,
     kf_times: np.ndarray,
     kf_values: np.ndarray,
     rng: np.random.Generator,
-    bins_min: int = 5,
-    bins_max: int | None = None,
+    ab_range: tuple[float, float] = (2.0, 2.0),
+    asymmetry_prob: float = 0.0,
 ) -> np.ndarray:
-    """Cosine interpolation with per-segment CDF alpha warping.
-
-    Port of ring's randomized interpolation.
-    """
+    """Interpolate between keyframes using per-segment Beta CDF warping."""
     n_kf = len(kf_times)
     seg_idx = np.clip(np.searchsorted(kf_times, t, side="right"), 1, n_kf - 1)
     dx = kf_times[seg_idx] - kf_times[seg_idx - 1]
-    alpha = np.where(
-        dx == 0, 0.0, (t - kf_times[seg_idx - 1]) / np.where(dx == 0, 1.0, dx)
-    )
+    alpha = np.where(dx == 0, 0.0, (t - kf_times[seg_idx - 1]) / np.where(dx == 0, 1.0, dx))
     alpha = np.clip(alpha, 0.0, 1.0)
 
-    # Generate CDFs and warp alpha (fully vectorized)
-    cdf_array, cdf_nbins = _generate_and_pad_cdfs(rng, n_kf, bins_min, bins_max)
-    warped_alpha = _warp_alpha_vectorized(seg_idx, alpha, cdf_array, cdf_nbins)
+    cdf_tables = _build_beta_cdfs_for_segments(rng, n_kf, ab_range, asymmetry_prob)
+    w = _warp_alpha_beta(seg_idx, alpha, cdf_tables)
 
     x1 = kf_values[seg_idx - 1]
     x2 = kf_values[seg_idx]
-    f = (x1 + x2) / 2 + (x1 - x2) / 2 * np.cos(warped_alpha * _PI)
+    f = x1 + (x2 - x1) * w
 
     f = np.where(t > kf_times[-1], kf_values[-1], f)
     return f
@@ -722,11 +658,11 @@ def _generate_quaternion_trajectory(
     standstill_prob: float = 0.0,
     standstill_t_min: float = 0.5,
     standstill_t_max: float = 5.0,
+    standstill_log_normal: tuple[float, float] | None = None,
     delta_ang_min: float = 0.0,
     delta_ang_max: float = 2 * np.pi,
-    randomized_interpolation: bool = False,
-    cdf_bins_min: int = 5,
-    cdf_bins_max: int | None = None,
+    ab_range: tuple[float, float] = (2.0, 2.0),
+    asymmetry_prob: float = 0.0,
 ) -> np.ndarray:
     """Generate a random quaternion trajectory using keyframe + SLERP.
 
@@ -777,7 +713,7 @@ def _generate_quaternion_trajectory(
     t_elapsed = 0.0
     while t_elapsed < duration:
         if standstill_prob > 0.0 and _rng_random() < standstill_prob:
-            delta_t = _rng_uniform(standstill_t_min, standstill_t_max)
+            delta_t = _sample_standstill_duration(rng, standstill_t_min, standstill_t_max, standstill_log_normal)
             nw, nx, ny, nz = cw, cx, cy, cz
         else:
             # Constructive sampling: random axis + constrained angle
@@ -826,8 +762,7 @@ def _generate_quaternion_trajectory(
     kf_quats = kf_quats[:n_kf]
 
     t_grid = np.arange(T) * dt
-    return _slerp_interpolate(t_grid, kf_times, kf_quats, rng,
-                              randomized_interpolation, cdf_bins_min, cdf_bins_max)
+    return _slerp_interpolate(t_grid, kf_times, kf_quats, rng, ab_range, asymmetry_prob)
 
 
 def _qmul(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -847,11 +782,10 @@ def _slerp_interpolate(
     kf_times: np.ndarray,
     kf_quats: np.ndarray,
     rng: np.random.Generator,
-    randomized: bool = False,
-    cdf_bins_min: int = 5,
-    cdf_bins_max: int | None = None,
+    ab_range: tuple[float, float] = (2.0, 2.0),
+    asymmetry_prob: float = 0.0,
 ) -> np.ndarray:
-    """Interpolate quaternion keyframes using SLERP with cosine-warped alpha."""
+    """Interpolate quaternion keyframes using SLERP with Beta CDF-warped alpha."""
     n_kf = len(kf_times)
     seg_idx = np.clip(np.searchsorted(kf_times, t_grid, side="right"), 1, n_kf - 1)
     dx = kf_times[seg_idx] - kf_times[seg_idx - 1]
@@ -859,20 +793,13 @@ def _slerp_interpolate(
                      (t_grid - kf_times[seg_idx - 1]) / np.where(dx == 0, 1.0, dx))
     alpha = np.clip(alpha, 0.0, 1.0)
 
-    # Apply cosine easing for smooth acceleration/deceleration
-    if randomized:
-        cdf_array, cdf_nbins = _generate_and_pad_cdfs(rng, n_kf, cdf_bins_min, cdf_bins_max)
-        alpha = _warp_alpha_vectorized(seg_idx, alpha, cdf_array, cdf_nbins)
+    cdf_tables = _build_beta_cdfs_for_segments(rng, n_kf, ab_range, asymmetry_prob)
+    alpha = _warp_alpha_beta(seg_idx, alpha, cdf_tables)
 
-    # Cosine easing: alpha_cos = 0.5 * (1 - cos(alpha * pi))
-    alpha = 0.5 * (1.0 - np.cos(alpha * _PI))
-
-    # Vectorized SLERP: gather q0/q1 for all timesteps, batch compute
-    q0_all = kf_quats[seg_idx - 1]  # (T, 4)
-    q1_all = kf_quats[seg_idx]      # (T, 4)
+    q0_all = kf_quats[seg_idx - 1]
+    q1_all = kf_quats[seg_idx]
     result = _slerp_batch(q0_all, q1_all, alpha)
 
-    # Beyond last keyframe: hold
     beyond = t_grid > kf_times[-1]
     if np.any(beyond):
         result[beyond] = kf_quats[-1]

@@ -18,15 +18,15 @@ class HingeMotion:
     keyframe_interval: tuple[float, float] = (0.3, 1.5)
     standstill_prob: float = 0.0
     standstill_duration: tuple[float, float] = (0.5, 5.0)
+    standstill_log_normal: tuple[float, float] | None = None  # (center, sigma)
     initial_pos: float | None = None
     delta_ang_min: float = 0.0
     delta_ang_max: float = _TWO_PI
     range_of_motion: bool = True
     range_of_motion_method: str = "uniform"
     rom_halfsize: float = _TWO_PI
-    randomized_interpolation: bool = False
-    cdf_bins_min: int = 5
-    cdf_bins_max: int | None = None
+    beta_ab_range: tuple[float, float] = (2.0, 2.0)
+    beta_asymmetry_prob: float = 0.0
 
 
 @dataclass
@@ -35,11 +35,11 @@ class BallMotion:
     keyframe_interval: tuple[float, float] = (0.3, 1.5)
     standstill_prob: float = 0.0
     standstill_duration: tuple[float, float] = (0.5, 5.0)
+    standstill_log_normal: tuple[float, float] | None = None  # (center, sigma)
     delta_ang_min: float = 0.0
     delta_ang_max: float = _TWO_PI
-    randomized_interpolation: bool = False
-    cdf_bins_min: int = 5
-    cdf_bins_max: int | None = None
+    beta_ab_range: tuple[float, float] = (2.0, 2.0)
+    beta_asymmetry_prob: float = 0.0
 
 
 @dataclass
@@ -49,13 +49,13 @@ class FreeMotion:
     keyframe_interval: tuple[float, float] = (0.3, 1.5)
     standstill_prob: float = 0.0
     standstill_duration: tuple[float, float] = (0.5, 5.0)
+    standstill_log_normal: tuple[float, float] | None = None  # (center, sigma)
     translation: str = "physics"
     lin_vel_range: tuple[float, float] | None = None
     delta_ang_min: float = 0.0
     delta_ang_max: float = _TWO_PI
-    randomized_interpolation: bool = False
-    cdf_bins_min: int = 5
-    cdf_bins_max: int | None = None
+    beta_ab_range: tuple[float, float] = (2.0, 2.0)
+    beta_asymmetry_prob: float = 0.0
 
     def __post_init__(self):
         if self.translation not in ("physics", "track"):
